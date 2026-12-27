@@ -71,10 +71,10 @@ test("The selected city updates the scene and a manual override survives reload"
   assert.equal(saved["radar.theme"],undefined);
 });
 
-test("Reset clears the theme, city, pet and presence settings and returns to device time", () => {
+test("Reset clears all preferences and the local recap and returns to device time", () => {
   const saved = {
     "radar.zone":"Asia/Vladivostok", "radar.theme":"dark", "radar.pet":"off",
-    "radar.presence":"off", other:"keep"
+    "radar.presence":"off", "radar.recap":"{}", other:"keep"
   };
   const page = load(saved);
   page.clearLocal.dispatchEvent(new Event("click"));

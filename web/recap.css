@@ -1,0 +1,44 @@
+/* © 2026 Koffelov · Reset Radar · See LICENSE.md for terms. */
+.recap-head,.recap-actions,.recap-stamp,.recap-links{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.recap-head{justify-content:space-between;margin:14px 0 26px;gap:18px}
+#recapPage h1{font-size:clamp(28px,5vw,42px);margin:0 0 9px}
+.recap-head p,.recap-empty p{color:var(--sub);font-size:15px}
+.recap-actions{gap:20px}
+.recap-actions a,.recap-links a{color:var(--accent);font-weight:620;font-size:14px}
+.recap-actions a{gap:7px;min-height:40px}
+.recap-actions a:hover,.recap-links a:hover{text-decoration:underline}
+#readRecap{background:#245ffc;color:#fff;padding:11px 16px;font-weight:650;font-size:14px;border-radius:12px}
+#readRecap:hover{background:#1448cf}
+.recap-note{background:var(--soft);color:var(--body);padding:14px 18px;font-size:14px;border-radius:14px;margin-bottom:12px}
+.recap-empty{border:1px solid var(--line);border-radius:var(--rad);background:var(--panel);box-shadow:var(--shadow);text-align:center;padding:clamp(30px,5vw,58px) 20px}
+.recap-empty svg{margin:0 auto 15px}
+.recap-empty h2{justify-content:center;text-wrap:balance}
+.recap-empty p{max-width:490px;margin:10px auto 0;text-wrap:balance}
+#recapPage>h2{font-size:18px;margin:26px 0 14px;gap:16px}
+#recapPage>h2::after{content:"";height:1px;flex:1;background:var(--line)}
+#recapPage .recap-item{display:flex;gap:17px;padding:20px 24px;margin:0 0 12px}
+#recapPage .recap-unread{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:linear-gradient(108deg,var(--soft),var(--panel) 64%)}
+.recap-item .pixel,.recap-badge{width:38px;height:38px;margin-top:3px}
+.recap-badge{display:grid;place-items:center;background:var(--soft);color:var(--accent);border-radius:11px;flex:none}
+.recap-close{color:var(--danger)}
+.recap-body{min-width:0;flex:1;overflow-wrap:anywhere}
+.recap-stamp{color:var(--sub);font-size:13px;font-weight:580;gap:13px;font-variant-numeric:tabular-nums}
+.recap-stamp b{display:flex;gap:6px;align-items:center;color:var(--accent);font-weight:650}
+.recap-stamp b::before{content:"";width:6px;height:6px;border-radius:1px;background:currentColor}
+.recap-body h3{margin:5px 0 0;font-size:19px;line-height:1.3}
+.recap-body p{margin:6px 0 0;font-size:15px;max-width:80ch}
+.recap-links{margin-top:11px;gap:5px 20px;color:var(--body);font-size:14px;font-weight:610}
+@media(max-width:640px){
+  .recap-head{gap:9px;margin:5px 0 16px}
+  .recap-head p,.recap-empty p{font-size:14px}
+  .recap-actions{width:100%;gap:6px 10px;justify-content:space-between}
+  .recap-actions a,#readRecap{font-size:13px}
+  #readRecap{padding:10px 12px}
+  #recapPage>h2{font-size:16px;margin:20px 0 11px}
+  #recapPage .recap-item{padding:15px 14px;gap:11px;border-radius:16px}
+  .recap-body h3{font-size:17px}
+  .recap-item .pixel,.recap-badge{width:30px;height:30px}
+  .recap-body p{font-size:14px}
+  .recap-links,.recap-links a{font-size:13px}
+  .recap-links a{min-height:32px}
+}

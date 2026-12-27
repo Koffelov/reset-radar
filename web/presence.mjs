@@ -149,7 +149,7 @@ export function watchPresence(show) {
   checkbox.checked = read();
   let active;
   function refresh() {
-    if (!checkbox.checked || document.hidden || location.hash === "#history" || !navigator.onLine) {
+    if (!checkbox.checked || document.hidden || ["#history","#recap"].includes(location.hash) || !navigator.onLine) {
       active?.abort();
       active = null;
       show(checkbox.checked ? null : false);

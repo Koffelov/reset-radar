@@ -1,5 +1,5 @@
 # © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
-"""Conservative, deterministic extraction of extra Codex resets from public posts."""
+"""Conservative extraction of extra Codex resets and quota announcements."""
 
 import re
 from datetime import UTC, datetime, timedelta, timezone
@@ -84,6 +84,52 @@ _ROUTINE = re.compile(
     r"(?:will )?reset(?:s)?\b|\bresets? (?:in|after) (?:\d+|five) (?:hours?|days?)\b"
 )
 
+# Keep Codex attached to the limit being changed. A second product mentioned
+# elsewhere in a post must not supply the subject of the quota announcement.
+_LIMIT = r"(?:(?:weekly|5-hour|five-hour|usage|rate) ){0,2}(?:limits?|quotas?)"
+_CODEX_LIMIT = rf"(?:codex(?:'s)? {_LIMIT}|{_LIMIT} (?:for|in) codex)"
+_WE = r"we(?:'ve| have)? (?:just |now )?"
+_RAISED = r"(?:increased|raised|boosted|doubled|tripled)"
+_MORE = re.compile(
+    rf"(?:{_WE}{_RAISED} (?:the |your )?{_CODEX_LIMIT}"
+    rf"|{_CODEX_LIMIT} (?:(?:have|has|were|are|was|is) )?(?:just |now )?(?:been )?{_RAISED}"
+    rf"|{_CODEX_LIMIT} (?:are|is) (?:now )?(?:higher|[2-9][x×] higher)"
+    rf"|codex(?: users)? now (?:has|have|get) (?:higher|more|[2-9][x×]) {_LIMIT})\b"
+)
+_NEW = re.compile(
+    rf"(?:(?:{_WE}(?:added|launched|introduced|rolled out) |introducing )(?:a )?new {_CODEX_LIMIT}"
+    rf"|(?:a |the )?new {_CODEX_LIMIT} (?:(?:is|are) )?(?:now )?(?:live|available|here)"
+    rf"|codex(?: users)? now (?:has|have|get) (?:a )?new {_LIMIT})\b"
+)
+
+
+def _quota(text, author):
+    # Accept a direct statement, not an intention, quoted claim or question.
+    if ("?" in text or _OTHER_DATE.search(text)
+            or re.search(r'["“”]|\b(?:will|soon|later|tomorrow|planning|next|last|ago|'
+                                 r'proposed|testing|experiment|expected|scheduled|would|'
+                                 r'claude|anthropic|gemini|copilot|cursor|grok)\b', text)
+            or _NEGATIVE.search(text) or _TENTATIVE.search(text) or _CANCELLED.search(text)
+            or _UNRELATED.search(re.sub(r"\b(?:weekly|5-hour|five-hour)\b", "", text))):
+        return []
+    statement = re.sub(r"^(?:today|starting today|good news)[,:!]? ", "", text)
+    raised = _MORE.match(statement)
+    if raised and re.match(r"(?:$|[.!,:;]| (?:for|by|to|on|across|today|now|from|in|starting|effective)\b)",
+                           statement[raised.end():]):
+        action = "об увеличении лимитов Codex"
+    elif _NEW.match(statement):
+        action = "о новой квоте Codex"
+    else:
+        return []
+    plan = _plan(text)
+    scope = f" ({plan})" if plan else ""
+    return [dict(kind="quota", at=None, plan=plan, summary=f"{AUTHORS[author]} сообщает {action}{scope}.")]
+
+
+def _plan(text):
+    return ", ".join(p for p in ("Plus", "Pro", "Business", "Enterprise", "Edu")
+                     if re.search(rf"\b{p.lower()}\b", text))
+
 
 def _iso(instant):
     return instant.astimezone(UTC).isoformat().replace("+00:00", "Z")
@@ -132,6 +178,8 @@ def analyze(post: dict) -> list[dict]:
     text = re.split(r"[.!] please let (?:me|us) know if ", text, maxsplit=1)[0]
     if author != "thsottiaux" and not re.search(r"\bcodex\b", text):
         return []
+    if not re.search(r"\breset(?:s|ting)?\b", text):
+        return _quota(text, author)
     # A specific multi-day proposal is a lead, never a set of confirmed dates.
     series = re.search(r"\b(?:daily resets?|resets? (?:daily|every (?:single )?day))\b", text)
     if (series and author == "thsottiaux" and not _NEGATIVE.search(text)
@@ -143,13 +191,11 @@ def analyze(post: dict) -> list[dict]:
         return []
     if "chatgpt" in text and "codex" not in text:
         return []
-    if not re.search(r"\breset(?:s|ting)?\b", text) or _NEGATIVE.search(text):
+    if _NEGATIVE.search(text):
         return []
     if "?" in text or re.search(r"\b(?:can|will|could|would) (?:you|we|i)\b", text):
         return []
-    plans = [p for p in ("Plus", "Pro", "Business", "Enterprise", "Edu")
-             if re.search(rf"\b{p.lower()}\b", text)]
-    plan = ", ".join(plans)
+    plan = _plan(text)
     subject = AUTHORS[author]
     scope = f" ({plan})" if plan else ""
     at = None

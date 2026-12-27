@@ -5,7 +5,9 @@ import {timerMarkup, drawTime} from "./timer.mjs";
 import {animateDigits} from "./transitions.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs";
 import {renderHistory, renderLikelihood} from "./insights.mjs";
-import {watchPresence} from "./presence.mjs";
+import {watchPresence} from "./presence.mjs?v=2";
+import {createRecap} from "./recap.mjs";
+import {renderRecap} from "./recap-view.mjs";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -37,6 +39,8 @@ let settings = {week: Number(read("week")) || 0, short: Number(read("short")) ||
 let report = {posts:[],sources:{}}, model, times, lastDay, lastMinute, active = "all", toastId, loading = false;
 let lastCheck = 0;
 const finale=mountFinale();
+const recap=createRecap();
+let feedOffline=false;
 const date = (ms, options = {day:"numeric",month:"long"}, z=zone) =>
   new Intl.DateTimeFormat("ru-RU",{...options,timeZone:z}).format(ms);
 const clock = ms => parts(ms, zone).substring(11);
@@ -50,7 +54,7 @@ function toast(text) {
   clearTimeout(toastId);
   toastId=setTimeout(()=>$("toast").hidden=true,3200);
 }
-function setDates(week, short) {
+function setDates(week, short, origin="manual") {
   settings = {week, short};
   if (week || short) {
     save("week",week);
@@ -61,6 +65,7 @@ function setDates(week, short) {
       localStorage.removeItem("radar.short");
     } catch { toast("Хранилище браузера недоступно"); }
   }
+  recap.update(null,settings,Date.now(),origin);
 }
 function applyFragment() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -72,7 +77,7 @@ function applyFragment() {
   }
   const week=valid("week",7*DAY), short=valid("short",5*HOUR);
   if (week || short) {
-    setDates(week,short);
+    setDates(week,short,"codex");
     toast("Личные даты Codex сохранены в этом браузере");
   } else toast("Срок из ссылки истёк. Обновите личные даты.");
   history.replaceState(null,"",location.pathname);
@@ -262,14 +267,26 @@ function sources(now) {
   $("warning").textContent=issue;
   $("warning").hidden=!issue;
 }
+function showRecap() {
+  const unread=recap.items.filter(item=>item.unread);
+  $("newCount").textContent=unread.length;
+  $("newCount").hidden=$("recapPrompt").hidden=!unread.length;
+  $("mobileNav").classList.toggle("has-news",!!unread.length);
+  $("recapHighlight").textContent=unread.length ? unread[0].title+(unread.length>1 ? " · ещё "+(unread.length-1) : "") : "";
+  if (!$("recapPage").hidden) renderRecap($("recapPage"),recap.items,zone,{...recap.meta,offline:feedOffline});
+}
 function route() {
   const historyPage=location.hash==="#history";
-  $("forecastPage").hidden=historyPage;
+  const news=location.hash==="#recap";
+  $("forecastPage").hidden=historyPage || news;
+  $("recapPage").hidden=!news;
+  $("sourceFeed").hidden=news;
+  showRecap();
   $("historyPage").hidden=!historyPage;
   $("all").hidden=historyPage;
   if (historyPage) renderHistory($("resetHistory"),report,zone,Date.now());
   $("nav").querySelectorAll("a").forEach(a=>{
-    if (a.hash===(historyPage?"#history":"#forecast")) a.setAttribute("aria-current","page");
+    if (a.hash===(historyPage?"#history":news?"#recap":"#forecast")) a.setAttribute("aria-current","page");
     else a.removeAttribute("aria-current");
   });
   document.querySelectorAll("[data-kind]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.kind===active));
@@ -277,6 +294,7 @@ function route() {
 }
 function render() {
   const now=Date.now();
+  recap.update(report,settings,now);
   model=forecast(report.posts,now,zone);
   lastMinute=Math.floor(now/60000);
   lastDay=model.today;
@@ -300,10 +318,12 @@ async function refresh(manual=false) {
     if(incoming.schema!==1 || !Array.isArray(incoming.posts) || !incoming.sources) throw Error();
     const changed=incoming.attempted!==report.attempted;
     if(!report.attempted || incoming.attempted >= report.attempted) report=incoming;
+    feedOffline=false;
     render();
     if(manual) toast(changed?"Сводка обновлена":"Новых данных пока нет");
   } catch {
-    if(!model) render();
+    feedOffline=true;
+    if(!model) render(); else showRecap();
     $("warning").textContent=report.attempted ? "Не удалось загрузить обновление. Показана последняя доступная сводка." : "Не удалось загрузить прогноз. Проверьте подключение и нажмите «Обновить».";
     $("warning").hidden=false;
   } finally {
@@ -387,6 +407,11 @@ document.addEventListener("click",ev=>{
     if(ev.clientX<r.left || ev.clientX>r.right || ev.clientY<r.top || ev.clientY>r.bottom) target.close();
   }
   if (!btn) return;
+  if (btn.id==="readRecap") {
+    recap.markRead();
+    showRecap();
+    toast("Все изменения отмечены как прочитанные");
+  }
   if (btn.hasAttribute("data-close")) btn.closest("dialog").close();
   if (btn.dataset.open) showModal(btn.dataset.open);
   if (btn.dataset.day) details(btn.dataset.day);
@@ -412,6 +437,7 @@ function syncSettings() {
   if (model) render();
 }
 window.addEventListener("storage", event => {
+  if (recap.onStorage(event)) showRecap();
   if (!event.key || ["radar.week","radar.short","radar.zone"].includes(event.key)) syncSettings();
 });
 window.addEventListener("pageshow",event => { if (event.persisted) syncSettings(); });
@@ -422,6 +448,7 @@ $("expandWeek").onclick=()=>{
   if (!expanded) $("days").scrollLeft=0;
 };
 showZone();
+if (location.hash==="#recap") route();
 tick();
 function nextTick() {
   setTimeout(()=>{tick(); nextTick();},1008-Date.now()%1000);

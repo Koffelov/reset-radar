@@ -36,7 +36,35 @@ header{background:var(--panel);border-bottom:1px solid var(--line);position:rela
 .brand{font-size:25px;font-weight:800;gap:11px;letter-spacing:-1.25px}
 .brand img{width:39px;height:39px}
 .brand span span{color:var(--accent)}
-nav{gap:36px;height:100%;font-size:15px;letter-spacing:-.25px;color:var(--body);font-weight:580}
+nav{gap:24px;height:100%;font-size:15px;letter-spacing:-.25px;color:var(--body);font-weight:580;white-space:nowrap}
+.recap-short{display:none}
+#newCount{padding:1px 5px;min-width:19px;border-radius:10px;font-size:12px;background:#245ffc;color:white;text-align:center}
+#mobileNav{position:relative}
+#mobileNav.has-news::after{content:"";position:absolute;top:3px;right:4px;width:7px;height:7px;background:var(--accent);border:2px solid var(--panel);border-radius:50%}
+#recapPrompt{display:flex;align-items:center;gap:14px;background:var(--soft);border:1px solid var(--line);border-radius:17px;padding:13px 18px;margin-bottom:16px}
+#recapPrompt:hover{border-color:var(--accent);color:var(--ink)}
+.envelope{display:grid;place-items:center;flex:none;width:42px;height:42px;background:var(--panel);color:var(--accent);border-radius:13px}
+#recapHighlight{display:block;color:var(--body);font-size:14px;overflow-wrap:anywhere}
+.open-recap{display:inline-flex;align-items:center;margin-left:auto;gap:5px;color:var(--accent);font-size:14px;font-weight:650}
+@media(min-width:761px) and (max-width:1130px){
+  .recap-full{display:none}
+  .recap-short{display:inline}
+  #nav{gap:13px;font-size:14px}
+  .profile-bar .city{max-width:94px}
+}
+@media(min-width:761px) and (max-width:948px){
+  .profile-bar .city,.profile-bar #zoneBtn svg{display:none}
+  .profile-bar .utc{display:inline}
+  .profile-bar #zoneBtn{padding:0 6px}
+  .profile-bar .brand{font-size:20px;gap:5px}
+  .profile-bar .brand img{width:32px;height:32px}
+  .profile-bar #nav{font-size:13px;gap:10px}
+}
+@media(max-width:600px){
+  #recapPrompt{gap:10px;padding:11px 12px;font-size:14px}
+  #recapHighlight{font-size:13px}
+  .open-recap{font-size:0;gap:0}
+}
 nav a,nav button{height:100%;position:relative;letter-spacing:inherit}
 nav a[aria-current]{color:var(--accent)}
 nav a[aria-current]::after{content:"";position:absolute;bottom:-1px;height:3px;background:var(--accent);border-radius:4px;left:0;right:0}

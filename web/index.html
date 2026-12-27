@@ -15,16 +15,15 @@
   <link rel="preload" href="assets/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
   <meta name="color-scheme" content="light dark">
-  <script src="theme.js?v=2"></script>
+  <script src="theme.js?v=3"></script>
   <link rel="preload" href="assets/jersey10-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/russoone-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
   <link rel="stylesheet" href="scene.css">
   <link rel="stylesheet" href="insights.css">
-  <link rel="stylesheet" href="pet.css">
+  <link rel="stylesheet" href="recap.css">
   <link rel="stylesheet" href="countdown.css">
-  <script type="module" src="app.mjs?v=8"></script>
-  <script type="module" src="pet.mjs"></script>
+  <script type="module" src="app.mjs?v=9"></script>
 </head>
 <body>
   <header>
@@ -33,6 +32,7 @@
       <nav id="nav" aria-label="Разделы">
         <a href="#forecast">Прогноз</a>
         <a href="#history">История</a>
+        <a href="#recap" id="recapLink"><span class="recap-full">Пока вас не было</span><span class="recap-short">Новое</span><span id="newCount" hidden></span></a>
         <button data-open="about">Как это работает</button>
       </nav>
       <div class="tools">
@@ -51,6 +51,11 @@
     <noscript>Для расчёта прогноза и времени сброса включите JavaScript.</noscript>
     <div id="warning" role="status" hidden></div>
     <div id="forecastPage">
+      <a id="recapPrompt" href="#recap" hidden>
+        <span class="envelope" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6h18v13H3zM3 6l9 7 9-7"/></svg></span>
+        <span><strong>Пока вас не было</strong><span id="recapHighlight"></span></span>
+        <span class="open-recap">Посмотреть <i data-icon="right"></i></span>
+      </a>
       <section id="hero" aria-label="Ближайший внеплановый сброс">
         <div class="scene"></div>
         <div id="heroText"><h1>Лимиты Codex</h1><p>Проверяем расписание…</p></div>
@@ -69,11 +74,11 @@
         </svg>
         <div class="desktop-copy">
           <h3 id="desktop-title">Таймер рядом с часами</h3>
-          <p>Windows 10 и 11 · Без установки · <a href="https://github.com/Koffelov/reset-radar/releases/tag/windows-v1.1.0" target="_blank" rel="noopener" title="Описание версии и контрольная сумма SHA-256" aria-label="Версия 1.1.0 на GitHub и контрольная сумма SHA-256">v1.1.0 <span aria-hidden="true">↗</span></a></p>
+          <p>Windows 10 и 11 · Без установки · <a href="https://github.com/Koffelov/reset-radar/releases/tag/windows-v1.2.0" target="_blank" rel="noopener" title="Описание версии и контрольная сумма SHA-256" aria-label="Версия 1.2.0 на GitHub и контрольная сумма SHA-256">v1.2.0 <span aria-hidden="true">↗</span></a></p>
         </div>
-        <a class="download" href="https://github.com/Koffelov/reset-radar/releases/download/windows-v1.1.0/ResetRadar.exe" download="ResetRadar.exe" aria-label="Скачать Reset Radar для Windows, файл EXE, 49 КБ">
+        <a class="download" href="https://github.com/Koffelov/reset-radar/releases/download/windows-v1.2.0/ResetRadar.exe" download="ResetRadar.exe" aria-label="Скачать Reset Radar для Windows, файл EXE, 65 КБ">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-          Скачать EXE <span>49 КБ</span>
+          Скачать EXE <span>65 КБ</span>
         </a>
       </section>
       <section class="week">
@@ -95,10 +100,12 @@
         <button data-kind="all" aria-pressed="true">Все</button>
         <button data-kind="done" aria-pressed="false">Состоялись</button>
         <button data-kind="announced" aria-pressed="false">Анонсы</button>
+        <button data-kind="quota" aria-pressed="false">Квоты</button>
         <button data-kind="hint" aria-pressed="false">Намёки</button>
       </div>
     </section>
-    <div class="lower">
+    <section id="recapPage" hidden></section>
+    <div class="lower" id="sourceFeed">
       <section class="feed">
         <div class="heading"><h2 id="feedTitle">Сигналы из X</h2><a href="#history" id="all">Вся история <i data-icon="right"></i></a></div>
         <div id="posts"></div>
@@ -157,8 +164,8 @@
     <h3>Оформление</h3>
     <label class="pref"><input id="autoTheme" data-auto-theme type="checkbox">Менять тему по времени в городе</label>
     <p class="fine">Светлая тема с 06:00, тёмная с 19:00. Кнопка рядом с городом запоминает ручной выбор.</p>
-    <label class="pref"><input id="petEnabled" type="checkbox" checked>Показывать мини-робота</label>
-    <p class="fine">Нажмите на робота, чтобы он подпрыгнул. Потяните его и отпустите на ходу, чтобы бросить.</p>
+    <h3>Пока вас не было</h3>
+    <p>После первого посещения здесь сохраняются новые сообщения о сбросах и изменения личных таймеров. История остаётся в этом браузере. Точный остаток квот доступен только локальному Codex.</p>
     <p class="fine">Reset Radar не связан с OpenAI или X. Прогнозы могут быть неточными. <a href="terms.html">Условия и данные</a></p>
     <button class="primary" data-open="settings">Моё расписание</button>
   </dialog>

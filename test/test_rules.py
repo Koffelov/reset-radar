@@ -9,6 +9,40 @@ def parse(text, published="2026-12-27T01:21:52Z", author="thsottiaux", id="1"):
 
 
 class TestRules(unittest.TestCase):
+    def test_explicit_quota_changes(self):
+        for text, plan in [
+            ("We’ve increased Codex usage limits for Plus and Pro.", "Plus, Pro"),
+            ("Codex rate limits have been doubled!", ""),
+            ("We just raised the weekly limits for Codex.", ""),
+            ("New Codex quota is now live for Business.", "Business"),
+            ("New Codex quota now available.", ""),
+            ("We've added a new quota for Codex.", ""),
+            ("Codex users now have higher 5-hour limits.", ""),
+        ]:
+            for author in ("thsottiaux", "OpenAI", "OpenAIDevs"):
+                with self.subTest(text=text, author=author):
+                    event, = parse(text, author=author)
+                    self.assertEqual((event["kind"], event["at"], event["plan"]), ("quota", None, plan))
+                    self.assertIn("Codex", event["summary"])
+                    self.assertRegex(event["summary"], "[А-Яа-я]")
+                    self.assertNotRegex(event["summary"], "[0-9]")
+
+    def test_quota_scope_and_uncertainty(self):
+        for text in [
+            "We raised usage limits.", "We increased Codex API limits.",
+            "We increased limits for Codex subscriptions.", "Codex now has higher limits for Claude.",
+            "Codex shipped. We increased ChatGPT limits.", "Can Codex limits be raised?",
+            "Codex limits doubled?", "We haven't doubled Codex limits.", "Maybe Codex limits doubled.",
+            "We plan to increase Codex limits.", "New Codex quota is coming soon.",
+            "We increased Codex limits only if you upgrade.", "RT @x: Codex limits doubled.",
+            "We added a new Codex subscription.", "Your Codex quota is exhausted.",
+            "Codex limits increased latency.", "Codex limits doubled last year.",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(parse(text), [])
+        self.assertEqual(parse("Codex limits doubled!", author="another"), [])
+        self.assertEqual(parse("We increased Codex limits. Reset landed.")[0]["kind"], "done")
+
     def test_screenshot_contains_two_distinct_claims(self):
         confirmed, announced = parse("", id="2136995950824673692")
         for item in (confirmed, announced):
