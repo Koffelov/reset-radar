@@ -1,0 +1,168 @@
+"""Conservative, deterministic extraction of extra Codex resets from public posts."""
+
+import re
+from datetime import UTC, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+PACIFIC = ZoneInfo("America/Los_Angeles")
+ZONES = {
+    "pst": timezone(timedelta(hours=-8)),
+    "pdt": timezone(timedelta(hours=-7)),
+    "pt": PACIFIC,
+    "utc": UTC,
+}
+AUTHORS = {"thsottiaux": "Тибо", "openaidevs": "OpenAI Developers", "openai": "OpenAI"}
+
+# Reviewed in context at https://x.com/thsottiaux/status/<id>. A deadline is
+# not a confirmation. In particular, a single post may refer to two resets.
+# (kind, UTC deadline or None, plan, summary)
+REVIEWED = {
+    "2136995950824673692": [
+        ("done", None, "Plus", "Тибо подтвердил, что после задержки лимиты Plus сброшены."),
+        ("announced", "2026-12-28T00:00:00Z", "",
+         "Тибо анонсировал ещё один праздничный сброс. Тарифы не указаны."),
+    ],
+    "2136713824992731588": [
+        ("hint", None, "", "Тибо предложил сбрасывать лимиты несколько дней подряд. Даты не названы."),
+    ],
+    "2136595292728484104": [
+        ("done", None, "", "По словам Тибо, сброс уже прошёл у большинства пользователей."),
+        ("announced", "2026-12-27T00:00:00Z", "", "Тибо анонсировал второй праздничный сброс."),
+    ],
+    "2134162240869916889": [
+        ("announced", "2026-12-20T00:00:00Z", "", "Тибо анонсировал сброс к выходу GPT-6.3 Astra."),
+    ],
+    "2134413765903069224": [
+        ("done", None, "", "Тибо сообщил, что лимиты восстановлены до 100 %."),
+    ],
+    "2131494304573215049": [
+        ("announced", "2026-12-12T04:00:00Z", "", "Тибо анонсировал сброс в честь дня рождения OpenAI."),
+    ],
+    "2131602423676641488": [
+        ("done", None, "", "Тибо подтвердил сброс лимитов к выходу GPT-6.3 Astra."),
+    ],
+}
+
+_CLOCK = re.compile(
+    r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(pst|pdt|pt|utc)\b"
+)
+_UNRELATED = re.compile(
+    r"\b(?:apis?|passwords?|accounts?|devices?|streaks?|settings|git|cache|context|billing|"
+    r"subscriptions?|bugs?|weekly|monthly|rolling|regular|normally|automatically|every|"
+    r"banked|cards?|my|mine|someone|asked|asking|rumou?rs?|yesterday|last week|"
+    r"you can|how to|can i|when|why|does|please|wish|wondering|requests?)\b"
+    r"|\b(?:5|five)[ -]?(?:hours?|hrs?|h)\b"
+)
+_NEGATIVE = re.compile(
+    r"\b(?:no|never|not|neither|without|false|fake|zero|cannot|unlikely|nothing|"
+    r"wont|dont|didnt|hasnt|havent|isnt|arent|cant)\b|n't\b"
+)
+_CANCELLED = re.compile(
+    r"\b(?:cancelled|canceled|postponed|called off|delayed indefinitely|scrapped)\b"
+)
+_TENTATIVE = re.compile(
+    r"\b(?:if|might|may|maybe|could|should|would|perhaps|hope(?! you)|considering|"
+    r"possibly|potentially|hoping|hopefully|thinking|probably|trying|aiming)\b"
+)
+_DONE = re.compile(
+    r"\breset (?:has |is |was |just |already )*(?:landed|done|complete[d]?|finished|live|shipped|rolled out)\b"
+    r"|\b(?:limits?|quotas?|usage) (?:have |has |been |were |are |just |now |already )+reset\b"
+    r"|\b(?:we|i)(?:'ve| have)? (?:just |already )?reset (?:all |your |the |everyone's )*"
+    r"(?:codex|usage|rate|limits?|quotas?)\b"
+)
+_INTENT = re.compile(
+    r"\b(?:today|tomorrow|tonight|soon|will|let's|planning|scheduled|lands?|landing|coming|"
+    r"incoming|another|extra|resetting|going to|in \d+)\b|\breset (?:by|at|before)\b"
+)
+_OTHER_DATE = re.compile(
+    r"\b(?:(?:mon|tue|wed|thu|fri|sat|sun)\w*day|next week|day after tomorrow|in \d+ days?)\b"
+    r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w* \d|\d[/-]\d"
+)
+_ROUTINE = re.compile(
+    r"\b(?:your|individual|personal) (?:codex |rate |usage )*(?:limits?|quotas?|usage) "
+    r"(?:will )?reset(?:s)?\b|\bresets? (?:in|after) (?:\d+|five) (?:hours?|days?)\b"
+)
+
+
+def _iso(instant):
+    return instant.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _deadline(text, published):
+    clocks = _CLOCK.findall(text)
+    if len(clocks) != 1 or ("today" in text and "tomorrow" in text):
+        return None
+    # Without a date parser, don't silently reinterpret an explicit date as today.
+    if _OTHER_DATE.search(text):
+        return None
+    hour, minute, period, zone = clocks[0]
+    hour = int(hour)
+    if period:
+        if not 1 <= hour <= 12:
+            return None
+        hour = hour % 12 + (12 if period == "pm" else 0)
+    elif hour < 13 and not minute:
+        return None  # e.g. "at 4 PT" is ambiguous
+    if hour > 23 or int(minute or 0) > 59:
+        return None
+    day = published.astimezone(PACIFIC).date() + timedelta(days=int("tomorrow" in text))
+    when = datetime(day.year, day.month, day.day, hour, int(minute or 0), tzinfo=ZONES[zone])
+    if when.utcoffset() != when.replace(fold=1).utcoffset():
+        return None  # ambiguous or nonexistent time at a DST transition
+    return _iso(when) if when.astimezone(UTC) > published else None
+
+
+def analyze(post: dict) -> list[dict]:
+    """Return one event per claim. Skip ambiguous or unrelated posts."""
+    author = post["author"].lower().lstrip("@")
+    if author not in AUTHORS:
+        return []
+    published = datetime.fromisoformat(post["published"])
+    if published.tzinfo is None:
+        raise ValueError("published must contain a UTC offset")
+    if author == "thsottiaux" and post["id"] in REVIEWED:
+        return [
+            dict(kind=kind, at=_iso(published) if kind == "done" else at, plan=plan, summary=summary)
+            for kind, at, plan, summary in REVIEWED[post["id"]]
+        ]
+
+    clean = re.sub(r"https?://\S+|@\w+", "", post["text"].lower())
+    text = " ".join(clean.split()).replace("’", "'")
+    text = re.split(r"[.!] please let (?:me|us) know if ", text, maxsplit=1)[0]
+    if author != "thsottiaux" and not re.search(r"\bcodex\b", text):
+        return []
+    if re.search(r'^rt\b|["“”]|^>', text) or _UNRELATED.search(text) or _ROUTINE.search(text):
+        return []
+    if "chatgpt" in text and "codex" not in text:
+        return []
+    if not re.search(r"\breset(?:s|ting)?\b", text) or _NEGATIVE.search(text):
+        return []
+    if "?" in text or re.search(r"\b(?:can|will|could|would) (?:you|we|i)\b", text):
+        return []
+    plans = [p for p in ("Plus", "Pro", "Business", "Enterprise", "Edu")
+             if re.search(rf"\b{p.lower()}\b", text)]
+    plan = ", ".join(plans)
+    subject = AUTHORS[author]
+    scope = f" ({plan})" if plan else ""
+    at = None
+    if _CANCELLED.search(text):
+        if _TENTATIVE.search(text):
+            return []
+        kind = "cancelled"
+        action = "о переносе" if re.search(r"postponed|delayed", text) else "об отмене"
+        summary = f"{subject} сообщает {action} сброса{scope}."
+    elif _DONE.search(text) and not _TENTATIVE.search(text) and "tomorrow" not in text:
+        kind, at = "done", _iso(published)
+        summary = f"{subject} подтверждает сброс лимитов{scope}."
+    elif _INTENT.search(text):
+        if not _TENTATIVE.search(text):
+            at = _deadline(text, published)
+        if at:
+            kind = "announced"
+            summary = f"{subject} сообщает о предстоящем сбросе лимитов{scope}."
+        else:
+            kind = "hint"
+            summary = f"{subject} упоминает возможный сброс{scope}. Точный срок не подтверждён."
+    else:
+        return []
+    return [dict(kind=kind, at=at, plan=plan, summary=summary)]

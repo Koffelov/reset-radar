@@ -1,0 +1,63 @@
+name: Reset Radar
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: radar-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs:
+      ready: ${{ steps.build.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Run checks
+        run: |
+          python -B -m unittest discover -s test
+          if test -f test/forecast.test.mjs; then node --test test/forecast.test.mjs; fi
+      - name: Check public timelines
+        id: build
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          args=()
+          if [[ "$EVENT" != push ]] || curl -fsI https://koffelov.github.io/reset-radar/data.json > /dev/null; then
+            args+=(--resume)
+          fi
+          python -B -m monitor.update "${args[@]}"
+          if test -f web/index.html; then echo 'ready=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.build.outputs.ready == 'true'
+        with:
+          path: web
+          retention-days: 1
+
+  publish:
+    needs: scan
+    if: needs.scan.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: pages

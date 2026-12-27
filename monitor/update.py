@@ -1,0 +1,86 @@
+"""Refresh a Pages snapshot, keeping the previous report on upstream errors."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+import json
+from pathlib import Path
+import time
+from urllib.request import urlopen
+
+from monitor.feeds import fetch
+from monitor.rules import analyze
+
+SNAPSHOT = Path(__file__).resolve().parents[1] / "web/data.json"
+HANDLES = ("thsottiaux", "OpenAIDevs", "OpenAI")
+SITE = "https://koffelov.github.io/reset-radar/data.json"
+ROLLING_DAYS = 90
+
+
+def iso(date):
+    return date.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def previous():
+    """Only import the last public, data-only artifact, never execute it."""
+    for attempt in range(3):
+        try:
+            with urlopen(f"{SITE}?t={int(time.time())}", timeout=15) as result:
+                data = json.loads(result.read(512_000))
+            if data.get("schema") != 1 or not isinstance(data["posts"], list):
+                raise ValueError("unexpected snapshot format")
+            return data
+        except (OSError, ValueError, KeyError) as exc:
+            if attempt == 2:
+                raise RuntimeError("Cannot load the previous report, leaving the site intact") from exc
+            time.sleep(3)
+
+
+def refresh(before, now, fetcher=fetch):
+    cutoff = iso(now - timedelta(days=ROLLING_DAYS))
+    # Keep compact event summaries and source links. No raw timelines are published.
+    records = {p["id"]: p for p in before["posts"] if p["published"] >= cutoff}
+    sources = {}
+    stamp = iso(now)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = {handle: pool.submit(fetcher, handle) for handle in HANDLES}
+        for handle, job in jobs.items():
+            last = before["sources"].get(handle, {})
+            sources[handle] = {**last, "ok": False}
+            try:
+                posts, domain = job.result()
+            except RuntimeError as err:
+                print(f"::warning::{err}")
+                continue
+            latest = posts[0]["published"]
+            print(f"@{handle} via {domain} — {len(posts)} originals. Latest {latest}")
+            if latest < last.get("latest", ""):
+                print(f"::warning::@{handle} returned an older feed. Preserving previous status.")
+            else:
+                sources[handle] = {"ok": True, "checked": stamp, "latest": latest, "via": domain}
+            for post in posts:
+                if post["published"] < cutoff or post["author"] != handle:
+                    continue
+                events = analyze(post)
+                if events:
+                    records[post["id"]] = {
+                        field: post[field] for field in ("id", "author", "published")
+                    } | {"events": events}
+    return {
+        "schema": 1, "attempted": stamp, "sources": sources,
+        "posts": sorted(records.values(), key=lambda p: p["published"], reverse=True)[:120],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resume", action="store_true", help="Merge the last public report")
+    args = parser.parse_args()
+    base = previous() if args.resume else json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    report = refresh(base, datetime.now(UTC))
+    SNAPSHOT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"{len(report['posts'])} relevant posts, {sum(x['ok'] for x in report['sources'].values())} sources available")
+
+
+if __name__ == "__main__":
+    main()
