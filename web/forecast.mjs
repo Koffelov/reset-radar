@@ -40,7 +40,7 @@ export function forecast(posts, now, zone) {
   };
   const deadlines = [], closed = new Set();
   for (const e of [...events].reverse()) {
-    if (e.reported > now + 60000) continue;
+    if (e.reported > now) continue;
     if (e.kind === "announced" && e.time) {
       // A newer announcement may correct an earlier deadline.
       for (const prev of deadlines) {
@@ -90,6 +90,6 @@ export function personal(settings, now) {
     if (estimated) time += (1 + Math.floor((now - time) / (7 * DAY))) * 7 * DAY;
     result.push({time, estimated, label: "Еженедельный сброс", key: "week"});
   }
-  if (settings.short > now) result.push({time:settings.short, label:"Сброс за 5 часов", key:"short"});
+  if (settings.short > now) result.push({time:settings.short, label:"Пятичасовой сброс", key:"short"});
   return result.sort((a,b) => a.time - b.time);
 }

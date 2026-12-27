@@ -84,6 +84,17 @@ class TestRules(unittest.TestCase):
                 self.assertEqual(item["plan"], "Pro")
                 self.assertIsNone(item["at"])
 
+    def test_calendar_window_has_no_fake_deadline(self):
+        maybe, = parse("Maybe another reset tomorrow.")
+        self.assertIsNone(maybe["at"])
+        self.assertEqual(maybe["window"], ["2026-12-27T08:00:00Z", "2026-12-28T08:00:00Z"])
+        today, = parse("Extra reset today.")
+        self.assertEqual(today["window"][0], "2026-12-27T01:21:52Z")
+        series, = parse("I could reset every single day for a few days.")
+        self.assertTrue(series["series"])
+        self.assertEqual(series["kind"], "hint")
+        self.assertEqual(parse("No daily resets for a few days."), [])
+
     def test_scope(self):
         for author in ("OpenAI", "OpenAIDevs"):
             self.assertEqual(parse("Reset landed.", author=author), [])

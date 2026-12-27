@@ -141,3 +141,13 @@ test("no posts, distant future posts and expired hints never start a countdown",
   assert.equal(result.latest, null);
   assert.equal(result.next, undefined);
 });
+
+test("a day-only signal can cross midnight but never starts a countdown", () => {
+  const window = ["2026-12-27T08:00:00Z", "2026-12-28T08:00:00Z"];
+  const hints = [post("h", now, {...event("hint"), window})];
+  const local = selected(hints, now, east);
+  assert.deepEqual([...local.days.keys()], ["2026-12-27", "2026-12-28"]);
+  assert.equal(local.next, undefined);
+  assert.equal(selected(hints, now, pacific).days.size, 1);
+  assert.equal(selected(hints, Date.parse(window[1]), east).days.size, 0);
+});

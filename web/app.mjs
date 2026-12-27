@@ -110,7 +110,8 @@ function saveDates(e) {
       $(key).focus();
       return;
     }
-    result[key]=settings[key]>now && parts(settings[key],zone)===$(key).value ? settings[key] : time;
+    const saved=personal(settings,now).find(t=>t.key===key);
+    result[key]=saved && parts(saved.time,zone)===$(key).value ? settings[key] : time;
   }
   if (!result.week && !result.short) {
     $("formError").textContent="Укажите хотя бы одну дату или нажмите «Очистить».";
@@ -135,7 +136,8 @@ function hero(now) {
       </div>`;
   } else {
     let title="Пока без анонса", copy="Команда OpenAI пока не назвала дату следующего сброса.";
-    if (waiting) { title="Ждём подтверждения"; copy=`Объявленный срок прошёл ${stamp(waiting.time)}. Сообщения о сбросе пока нет.`; }
+    if (!report.attempted) { title="Нет свежих данных"; copy="Попробуйте обновить сводку. Личный календарь доступен и без неё."; }
+    else if (waiting) { title="Ждём подтверждения"; copy=`Сброс ожидался к ${clock(waiting.time)} ${date(waiting.time)}. Сообщения о результате пока нет.`; }
     else if(latest?.kind==="done") { title="Ресет состоялся"; copy=latest.summary+" Нового срока пока нет."; }
     else if(latest?.kind==="hint") { title="Ресет возможен"; copy=latest.summary; }
     else if(latest?.kind==="cancelled") { title="Планы изменились"; copy=latest.summary; }
@@ -161,7 +163,8 @@ function updateTimer(now) {
 function relative(ms, now) {
   const n=Math.max(1,Math.ceil((ms-now)/60000));
   const d=Math.floor(n/1440), h=Math.floor(n%1440/60);
-  return "через "+(d ? d+" д. "+h+" ч." : (h ? h+" ч. " : "")+(n%60)+" мин.");
+  if(d) return "через "+d+" д."+(h?" "+h+" ч.":"");
+  return "через "+(h ? h+" ч." : "")+(n%60 ? (h?" ":"")+(n%60)+" мин." : "");
 }
 function mine(now) {
   times=personal(settings,now);
@@ -311,7 +314,7 @@ document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.datase
 $("legend").innerHTML=[
   ["announced","Анонсирован","В посте указан срок. Таймер отсчитывает время до него."],
   ["done","Состоялся","Автор подтвердил сброс. Проверьте, о каком тарифе идёт речь."],
-  ["hint","Возможен","Есть намёк на продолжение серии. Конкретную дату мы предполагаем."],
+  ["hint","Возможен","В посте есть намёк на сброс или продолжение серии. Точное время неизвестно."],
   ["quiet","Нет данных","Постов с указанием на этот день пока нет."]
 ].map(([kind,title,desc])=>`<div class="explain"><div>${pixel(kind)}</div><div><h3>${title}</h3><p>${desc}</p></div></div>`).join("");
 $("applyZone").onclick=()=>{
