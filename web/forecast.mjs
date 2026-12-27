@@ -1,3 +1,4 @@
+// © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 // All times from the feed and from Codex are instants. Only the view uses local days.
 export const HOUR = 3600000, DAY = 24 * HOUR;
 const formatters = new Map();

@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- © 2026 Koffelov · Reset Radar · See LICENSE.md for terms. -->
 <html lang="ru">
 <head>
   <meta charset="utf-8">
@@ -13,7 +14,8 @@
   <link rel="icon" href="assets/radar.svg" type="image/svg+xml">
   <link rel="preload" href="assets/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/valley.webp" as="image">
+  <meta name="color-scheme" content="light dark">
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.mjs"></script>
 </head>
@@ -47,6 +49,7 @@
           <button id="reload" title="Получить последнюю сводку с сайта"><span id="checked">Обновить</span><i data-icon="refresh"></i></button>
         </div>
         <div class="days" id="days"></div>
+        <button id="expandWeek" aria-expanded="false" aria-controls="days"><i data-icon="calendar"></i>Все 7 дней</button>
       </section>
       <section id="mine" aria-label="Личное расписание"></section>
     </div>
@@ -62,7 +65,7 @@
     </section>
     <div class="lower">
       <section class="feed">
-        <div class="heading"><h2 id="feedTitle">Сигналы из <i data-icon="x"></i></h2><a href="#history" id="all">Вся история <i data-icon="right"></i></a></div>
+        <div class="heading"><h2 id="feedTitle">Сигналы из X</h2><a href="#history" id="all">Вся история <i data-icon="right"></i></a></div>
         <div id="posts"></div>
       </section>
       <aside>
@@ -71,7 +74,10 @@
       </aside>
     </div>
   </main>
-  <footer class="wrap"><span>Reset Radar · Независимый проект о Codex</span><a href="https://github.com/Koffelov/reset-radar" target="_blank" rel="noopener">GitHub <i data-icon="arrow"></i></a></footer>
+  <footer class="wrap">
+    <span>© 2026 Koffelov · Независимый проект о Codex</span>
+    <div><a href="terms.html">Условия и данные</a><a href="https://github.com/Koffelov/reset-radar" target="_blank" rel="noopener">GitHub <i data-icon="arrow"></i></a></div>
+  </footer>
 
   <dialog id="dayModal" aria-labelledby="dayTitle">
     <button class="dismiss" aria-label="Закрыть" data-close><i data-icon="close"></i></button>
@@ -100,12 +106,13 @@
   <dialog id="about" aria-labelledby="aboutTitle">
     <button class="dismiss" aria-label="Закрыть" data-close><i data-icon="close"></i></button>
     <h2 id="aboutTitle">Как это работает</h2>
-    <p>Раз в час GitHub Actions проверяет публичные посты Тибо, OpenAI Developers и OpenAI в X через RSS и резервное зеркало. Из-за задержек и особенностей автоматического разбора некоторые посты могут не попасть в ленту.</p>
+    <p>Раз в час GitHub Actions проверяет публичные посты Тибо, OpenAI Developers и OpenAI в X через RSS-ленту ruf.st. Из-за задержек и особенностей автоматического разбора некоторые посты могут не попасть в ленту.</p>
     <div class="legend" id="legend"></div>
     <p>Если время уже вышло, ждём нового поста о результате. Сроки из постов переводятся из часового пояса автора в выбранный вами.</p>
     <h3>Обычные сбросы</h3>
     <p>У каждого аккаунта своё расписание. Добавьте недельный или пятичасовой сброс вручную. На компьютере с Codex можно также запустить <a href="https://github.com/Koffelov/reset-radar/blob/main/open_radar.pyw" target="_blank" rel="noopener">open_radar.pyw</a> для обновления дат.</p>
-    <p class="fine">Reset Radar не связан с OpenAI. Публичный анонс может относиться только к части тарифов.</p>
+    <label class="pref"><input id="autoTheme" type="checkbox">Использовать тему устройства</label>
+    <p class="fine">Reset Radar не связан с OpenAI или X. Прогнозы могут быть неточными. <a href="terms.html">Условия и данные</a></p>
     <button class="primary" data-open="settings">Моё расписание</button>
   </dialog>
   <div id="toast" hidden role="status"></div>

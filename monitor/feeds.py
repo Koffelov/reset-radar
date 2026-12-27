@@ -1,6 +1,6 @@
-"""Read public X posts from independent mirrors using only the standard library."""
+# © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
+"""Read public posts from a single RSS feed per account."""
 
-import json
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -8,19 +8,24 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 _RSS = "ruf.st"  # nitter.mizuki.st redirects here, but keeps its original feed links.
-_BACKUP = "www.sotwe.com"
 _LIMIT = 2 * 1024 * 1024
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def _read(url: str) -> str:
     request = Request(url, headers={"User-Agent": "ResetRadar/1.0 RSS Reader"})
-    with urlopen(request, timeout=12) as response:
-        if response.url != url:
-            raise ValueError("unexpected redirect")
+    with build_opener(_NoRedirect).open(request, timeout=12) as response:
+        if response.headers.get_content_type() not in {"application/rss+xml", "application/xml", "text/xml"}:
+            raise ValueError("expected an RSS document")
         data = response.read(_LIMIT + 1)
     if len(data) > _LIMIT:
         raise ValueError("oversized feed")
@@ -47,7 +52,10 @@ def _post(handle: str, post_id: str, text: str, seconds: int) -> dict | None:
 def _rss(page: str, handle: str):
     if "<!DOCTYPE" in page or "<!ENTITY" in page:
         raise ValueError("unexpected XML declarations")
-    for item in ET.fromstring(page).findall("channel/item"):
+    root = ET.fromstring(page)
+    if root.tag != "rss":
+        raise ValueError("unexpected document type")
+    for item in root.findall("channel/item"):
         author = item.findtext("{http://purl.org/dc/elements/1.1/}creator", "").strip()
         if author.lower() != "@" + handle.lower():
             continue
@@ -71,56 +79,20 @@ def _rss(page: str, handle: str):
         yield _post(handle, post_id, text, seconds)
 
 
-# The backup profile embeds JSON literals and aliases in a Nuxt payload.
-# Only recognise top-level tweet entries. Never execute the page's scripts.
-_VALUE = r'(?:"(?:[^"\\]|\\.)*"|[\w$]+)'
-_TWEET = re.compile(
-    rf'[\[,]{{id:({_VALUE}),retweetCount:[^{{}}]{{1,320}}?,createdAt:({_VALUE}),'
-    rf'text:({_VALUE}),inReplyToStatusId:{_VALUE},inReplyToUserId:{_VALUE},'
-    rf'user:{{fullname:{_VALUE},username:({_VALUE}),'
-)
-
-
-def _sotwe(page: str, handle: str):
-    script = page.partition("window.__NUXT__=(function(")[2].partition("</script>")[0]
-    names, _, body = script.partition("){")
-    body, _, args = body.rpartition("}(")
-    if not args.endswith("));"):
-        raise ValueError("unrecognised profile")
-    values = json.loads("[" + re.sub(r"^void 0,", "null,", args[:-3]) + "]")
-    aliases = dict(zip(names.split(","), values, strict=True))
-
-    def value(token):
-        return aliases[token] if token in aliases else json.loads(token)
-
-    timeline = body.partition("timeline:{data:{" + handle.lower() + ":")[2]
-    for match in _TWEET.finditer(timeline):
-        try:
-            post_id, ms, text, author = map(value, match.groups())
-        except ValueError:
-            continue
-        if not isinstance(author, str) or author.lower() != handle.lower():
-            continue
-        if isinstance(post_id, str) and isinstance(ms, int) and isinstance(text, str):
-            yield _post(handle, post_id, text, ms // 1000)
-
-
 def fetch(handle: str) -> tuple[list[dict], str]:
     """Return original posts newest first and the domain that supplied them."""
     handle = handle.removeprefix("@")
     if not re.fullmatch(r"[A-Za-z0-9_]{1,15}", handle):
         raise ValueError("invalid X handle")
-    errors = []
-    for domain, path, parse in (
-        (_RSS, f"{handle}/rss", _rss),
-        (_BACKUP, handle, _sotwe),
-    ):
-        try:
-            page = _read(f"https://{domain}/{path}")
-            posts = {p["id"]: p for p in parse(page, handle) if p}
-            if posts:
-                return sorted(posts.values(), key=lambda p: p["published"], reverse=True), domain
-            errors.append(f"{domain} (empty)")
-        except (OSError, HTTPException, ET.ParseError, ValueError, RecursionError) as error:
-            errors.append(f"{domain} ({getattr(error, 'code', type(error).__name__)})")
-    raise RuntimeError(f"@{handle}: " + ", ".join(errors))
+    # On failure the updater preserves history until the next scheduled check.
+    try:
+        page = _read(f"https://{_RSS}/{handle}/rss")
+        posts = {p["id"]: p for p in _rss(page, handle) if p}
+    except HTTPError as error:
+        error.close()
+        raise RuntimeError(f"@{handle}: {_RSS} (HTTP {error.code})") from error
+    except (OSError, HTTPException, ET.ParseError, ValueError) as error:
+        raise RuntimeError(f"@{handle}: {_RSS} ({type(error).__name__})") from error
+    if not posts:
+        raise RuntimeError(f"@{handle}: {_RSS} (empty)")
+    return sorted(posts.values(), key=lambda p: p["published"], reverse=True), _RSS

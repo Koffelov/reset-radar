@@ -1,3 +1,4 @@
+// © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DAY, HOUR, day, forecast, localTime, parts, personal, plus } from "../web/forecast.mjs";

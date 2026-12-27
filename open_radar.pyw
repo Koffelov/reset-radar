@@ -1,3 +1,4 @@
+# © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 """Open Reset Radar with local Codex reset times. Python 3.12+, no dependencies.
 
 Double-click on Windows, or run python -B open_radar.pyw --check to test the

@@ -2,7 +2,17 @@
 
 [Открыть прогноз](https://koffelov.github.io/reset-radar/) · [История постов](https://koffelov.github.io/reset-radar/#history) · [Проверки GitHub Actions](https://github.com/Koffelov/reset-radar/actions/workflows/radar.yml)
 
-Русскоязычный календарь сбросов лимитов Codex. Показывает внеплановые сбросы по сообщениям в X и обычные сбросы из личного расписания. Проект независимый. OpenAI не гарантирует эти прогнозы.
+Русскоязычный календарь сбросов лимитов Codex. Показывает внеплановые сбросы по сообщениям в X и обычные сбросы из личного расписания. Проект не связан с OpenAI или X. Сроки могут измениться.
+
+**© 2026 Koffelov · [Ограниченная лицензия](LICENSE.md) · [Условия и данные](https://koffelov.github.io/reset-radar/terms.html)**
+
+Сайт доступен бесплатно. Можно делиться ссылками и запускать неизменённый скрипт для личного расписания. Лицензия не даёт права продавать копии, переиздавать проект или размещать защищённые материалы на другом сайте без разрешения. Сохраняются предусмотренные законом исключения и права по условиям GitHub, включая форки внутри сервиса.
+
+Запросы на использование материалов, исправления и удаление спорных публикаций принимаются через [GitHub Issues](https://github.com/Koffelov/reset-radar/issues/new). Вопросы публичны. Не прикладывайте личные данные, документы или ключи.
+
+## Телефон и тёмная тема
+
+На телефоне листайте карточки вбок или нажмите «Все 7 дней». При первом открытии сайт следует системной теме. Луна и солнце переключают оформление вручную. Вернуться к автоматическому выбору можно в «Как это работает» → «Использовать тему устройства».
 
 ## Как читать календарь
 
@@ -26,12 +36,12 @@
 ## Мониторинг
 
 - На 17-й минуте каждого часа запланирован запуск [рабочего процесса](.github/workflows/radar.yml). Возможны задержки GitHub Actions. Открытая страница запрашивает свежую сводку раз в пять минут.
-- [Сборщик](monitor/feeds.py) читает публичные посты [Тибо](https://x.com/thsottiaux), [OpenAI Developers](https://x.com/OpenAIDevs) и [OpenAI](https://x.com/OpenAI) через RSS ruf.st с резервом на Sotwe. Проверяет автора, идентификатор и время, пропускает репосты. Зеркала могут пропускать ответы и задерживать посты.
+- [Сборщик](monitor/feeds.py) читает публичные посты [Тибо](https://x.com/thsottiaux), [OpenAI Developers](https://x.com/OpenAIDevs) и [OpenAI](https://x.com/OpenAI) через RSS ruf.st. Проверяет автора, идентификатор и время, пропускает репосты. Лента может пропускать ответы и задерживать посты. При сбое RSS данные из HTML не извлекаются.
 - [Правила](monitor/rules.py) распознают английские формулировки, сроки и отмены. Некоторые сообщения из начальной подборки разобраны вручную с учётом контекста. Новая формулировка может быть пропущена или неверно истолкована. Посты в истории пересказаны по-русски.
 - [Обновление](monitor/update.py) сохраняет до 120 подходящих постов за последние 90 дней. При недоступности источника остаётся предыдущая сводка с предупреждением. Если предыдущая опубликованная сводка недоступна на плановой проверке, публикация останавливается, чтобы не потерять историю.
 - GitHub Pages получает только содержимое `web/`. При изменении истории или раз в неделю плановая проверка сохраняет актуальную копию `web/data.json` в репозиторий. При необходимости запустите **Actions → Reset Radar → Run workflow**.
 
-## Локальный запуск
+## Обслуживание проекта правообладателем
 
 Нужны Python 3.12+ с базой часовых поясов IANA и Node.js 22+ для тестов календаря. На Windows при отсутствии часовых поясов установите пакет `tzdata`.
 
@@ -44,15 +54,8 @@ python -B -m http.server 8792 --bind 127.0.0.1 --directory web
 
 Откройте http://127.0.0.1:8792/ в браузере. Локальное обновление записывает публичные данные в `web/data.json`.
 
-## Оформление
+Для снятия конкретной записи с публикации укажите её строковый ID в `EXCLUDED_IDS` в [monitor/update.py](monitor/update.py), обновите снимок и опубликуйте изменения. Это исключает повторное появление записи из RSS и предыдущей сводки. История коммитов сохраняется.
 
-Шрифт Onest распространяется по [лицензии OFL](web/assets/onest-OFL.txt). Аватары авторов загружаются с pbs.twimg.com.
+## Сторонние материалы и оформление
 
-<details>
-<summary>Промпт для иллюстрации главного экрана</summary>
-
-[Панорама](web/assets/valley.webp) создана встроенным инструментом ImageGen и сохранена в формате WebP.
-
-Use case: illustration-story. A panoramic 3:1 WIDE banner, 2400 by 800, horizontal full-bleed pixel art landscape for a beautiful web dashboard. Generate the artwork alone, NO typography, NO UI, NO borders. Crisp intentional premium retro 16-bit pixel art, visible perfectly square chunky pixels, stepped edges, clean silhouettes, beautifully art-directed, polished upbeat summer morning. Composition is very asymmetric. LEFT 48 percent is very quiet pale powder-blue sky fading to near white with just a hint of mist and pale silhouettes in the very bottom 10 percent. This is negative space for text to be added later. On the RIGHT side only, at 77 percent across the picture, an adorable original little white and electric cobalt-blue chibi robot mascot with a big white boxy rounded head, a thin antenna with a small glowing bright yellow ball, dark navy glass visor, two bright cyan pixel eyes, tiny blue ear disks, white articulated stubby arms and legs, a vivid blue little scarf blowing to the right. The cute robot sits facing left on the edge of a sunlit grassy rocky cliff, dangling its two boots and looking out across the valley, hands resting on its sides. A few lovely tiny bright yellow four-point pixel stars sparkle in the air near its head. Make the character a strong focal point about 58% of canvas height with clear deep midnight-blue pixel outlines, well inside the frame. The hero and all dark objects are confined to the right 43%. Right foreground ledge is dotted with grass, tiny white daisies and sunny yellow flowers, a fir tree or two on the far right. Behind and below the mascot, middle and right background, layers of beautiful distant soft periwinkle and azure snow-capped mountains, mint green fir forests with a hint of a winding river far below, fading bluish atmospheric perspective into the horizon. Fluffy white pixel cumulus clouds against clear summery sky blue on the right, a couple of distant tiny birds. Sky is palest blue on the left. Restrained depth, pixel clusters and strong readable forms. Aim for cozy, bright, highly charming. No words, no signs, no letters, no watermark, no frame, no diagrams, no other characters, no gradients of black, no photorealism, no smooth vector shapes.
-
-</details>
+Шрифт Onest распространяется по [лицензии SIL Open Font License 1.1](web/assets/onest-OFL.txt). Сайт показывает ссылки на оригинальные публикации и краткие выводы. Иллюстрации для дневной и тёмной темы подготовлены с помощью ImageGen.

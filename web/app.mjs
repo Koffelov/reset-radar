@@ -1,12 +1,13 @@
+// © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import {icon, pixel} from "./art.mjs";
 import {forecast, parts, localTime, plus, day, HOUR, DAY, personal} from "./forecast.mjs";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const authors = {
-  thsottiaux: ["Tibo","2093807917833281537/2yBgpwVV"],
-  OpenAIDevs: ["OpenAI Developers","2022002720971096064/l3Kyt4qt"],
-  OpenAI: ["OpenAI","1885410181409820672/ztsaR0JW"]
+  thsottiaux: ["Tibo","T"],
+  OpenAIDevs: ["OpenAI Developers","OD"],
+  OpenAI: ["OpenAI","O"]
 };
 const labels = {
   done: "Состоялся", announced: "Анонсирован", hint:"Возможен",
@@ -46,8 +47,15 @@ function toast(text) {
 }
 function setDates(week, short) {
   settings = {week, short};
-  save("week", week);
-  save("short", short);
+  if (week || short) {
+    save("week",week);
+    save("short",short);
+  } else {
+    try {
+      localStorage.removeItem("radar.week");
+      localStorage.removeItem("radar.short");
+    } catch { toast("Хранилище браузера недоступно"); }
+  }
 }
 function applyFragment() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -63,13 +71,6 @@ function applyFragment() {
     toast("Личные даты Codex сохранены в этом браузере");
   } else toast("Срок из ссылки истёк. Обновите личные даты.");
   history.replaceState(null,"",location.pathname);
-}
-function theme(dark) {
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  $("theme").innerHTML=icon(dark ? "sun" : "moon",20);
-  $("theme").title=dark ? "Светлая тема" : "Тёмная тема";
-  $("theme").setAttribute("aria-label",$("theme").title);
-  document.querySelector('meta[name="theme-color"]').content=dark ? "#101729" : "#f6f8fc";
 }
 function showZone() {
   $("zoneBtn").innerHTML=`${icon("globe",19)} <span class="city">${esc(city(zone))}</span><span class="utc">${offset(zone)}</span>${icon("down",15)}`;
@@ -208,8 +209,7 @@ function details(key) {
   showModal("dayModal");
 }
 function avatar(handle) {
-  const [name, path]=authors[handle];
-  return `<span class="avatar">${name[0]}<img src="https://pbs.twimg.com/profile_images/${path}_normal.jpg" loading="lazy" alt=""></span>`;
+  return `<span aria-hidden="true" class="avatar av-${handle}">${authors[handle][1]}</span>`;
 }
 function feed(historyPage) {
   const entries = historyPage ? report.posts.filter(p=>active==="all" || p.events.some(e=>e.kind===active)) : report.posts.slice(0,3);
@@ -220,7 +220,7 @@ function feed(historyPage) {
       return esc(e.summary)+(e.kind==="announced" && at ? ` Срок — ${date(at)}, до ${clock(at)}.` : "");
     }).join(" ");
     return `<article>
-      <div class="postHead">${avatar(p.author)}<div class="by"><b>${author}${icon("badge",16)}</b><span>@${esc(p.author)}</span></div>
+      <div class="postHead">${avatar(p.author)}<div class="by"><b>${author}</b><span>@${esc(p.author)}</span></div>
         <span class="posted">${stamp(Date.parse(p.published))}</span></div>
       <p>${summaries}</p>${link(p,"Читать в X")}
     </article>`;
@@ -331,13 +331,7 @@ $("removeDates").onclick=()=>{
   toast("Личные даты удалены");
 };
 $("personal").onsubmit=saveDates;
-$("theme").onclick=()=>{
-  const dark=document.documentElement.dataset.theme!=="dark";
-  theme(dark);
-  save("theme",dark?"dark":"light");
-};
 $("reload").onclick=()=>refresh(true);
-document.addEventListener("error",ev=>{ if(ev.target.matches?.(".avatar img")) ev.target.remove(); },true);
 document.addEventListener("click",ev=>{
   const target=ev.target;
   const btn=target.closest("button");
@@ -362,7 +356,21 @@ window.addEventListener("hashchange",()=>{
 });
 document.addEventListener("visibilitychange",tick);
 applyFragment();
-theme(read("theme")==="dark");
+function syncSettings() {
+  settings = {week:Number(read("week")) || 0, short:Number(read("short")) || 0};
+  zone = allowed.has(read("zone")) ? read("zone") : device;
+  if (model) render();
+}
+window.addEventListener("storage", event => {
+  if (!event.key || ["radar.week","radar.short","radar.zone"].includes(event.key)) syncSettings();
+});
+window.addEventListener("pageshow",event => { if (event.persisted) syncSettings(); });
+$("expandWeek").onclick=()=>{
+  const expanded=$("days").classList.toggle("expanded");
+  $("expandWeek").setAttribute("aria-expanded",expanded);
+  $("expandWeek").innerHTML=icon(expanded?"close":"calendar",16)+(expanded?"Свернуть":"Все 7 дней");
+  if (!expanded) $("days").scrollLeft=0;
+};
 showZone();
 refresh();
 setInterval(tick,1000);

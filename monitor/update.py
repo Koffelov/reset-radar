@@ -1,3 +1,4 @@
+# © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 """Refresh a Pages snapshot, keeping the previous report on upstream errors."""
 
 import argparse
@@ -15,6 +16,8 @@ SNAPSHOT = Path(__file__).resolve().parents[1] / "web/data.json"
 HANDLES = ("thsottiaux", "OpenAIDevs", "OpenAI")
 SITE = "https://koffelov.github.io/reset-radar/data.json"
 ROLLING_DAYS = 90
+# Add a post ID here after a valid removal request. Never put personal details here.
+EXCLUDED_IDS: frozenset[str] = frozenset()
 
 
 def iso(date):
@@ -40,7 +43,8 @@ def previous():
 def refresh(before, now, fetcher=fetch):
     cutoff = iso(now - timedelta(days=ROLLING_DAYS))
     # Keep compact event summaries and source links. No raw timelines are published.
-    records = {p["id"]: p for p in before["posts"] if p["published"] >= cutoff}
+    records = {p["id"]: p for p in before["posts"]
+               if p["published"] >= cutoff and p["id"] not in EXCLUDED_IDS}
     sources = {}
     stamp = iso(now)
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -60,7 +64,8 @@ def refresh(before, now, fetcher=fetch):
             else:
                 sources[handle] = {"ok": True, "checked": stamp, "latest": latest, "via": domain}
             for post in posts:
-                if post["published"] < cutoff or post["author"] != handle:
+                if (post["published"] < cutoff or post["author"] != handle
+                        or post["id"] in EXCLUDED_IDS):
                     continue
                 events = analyze(post)
                 if events:
@@ -79,7 +84,8 @@ def main():
     args = parser.parse_args()
     base = previous() if args.resume else json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     report = refresh(base, datetime.now(UTC))
-    SNAPSHOT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    SNAPSHOT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8", newline="\n")
     print(f"{len(report['posts'])} relevant posts, {sum(x['ok'] for x in report['sources'].values())} sources available")
 
 

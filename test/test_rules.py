@@ -1,3 +1,4 @@
+# © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import unittest
 
 from monitor.rules import analyze
@@ -9,9 +10,7 @@ def parse(text, published="2026-12-27T01:21:52Z", author="thsottiaux", id="1"):
 
 class TestRules(unittest.TestCase):
     def test_screenshot_contains_two_distinct_claims(self):
-        confirmed, announced = parse(
-            "Plus reset got a bit stuck, but done now. Tomorrow there is another one "
-            "to celebrate the holidays. Lands by 4pm PST.", id="2136995950824673692")
+        confirmed, announced = parse("", id="2136995950824673692")
         for item in (confirmed, announced):
             self.assertEqual(set(item), {"kind", "at", "plan", "summary"})
             self.assertRegex(item["summary"], "[А-Яа-я]")

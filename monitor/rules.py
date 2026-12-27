@@ -1,3 +1,4 @@
+# © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 """Conservative, deterministic extraction of extra Codex resets from public posts."""
 
 import re

@@ -1,7 +1,6 @@
+// © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 const icons = {
   globe: '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
-  moon: '<path d="M20.8 13.6A9 9 0 0 1 10.4 3.2a9 9 0 1 0 10.4 10.4Z"/>',
-  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
   down:'<path d="m6 9 6 6 6-6"/>',
   close:'<path d="m6 6 12 12M6 18 18 6"/>',
   menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
@@ -10,8 +9,6 @@ const icons = {
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   right:'<path d="M9 5l7 7-7 7"/>',
   arrow:'<path d="M6 18 18 6M6 6h12v12"/>',
-  x:'<path stroke="none" fill="currentColor" d="M18.8 2h3.3l-7.3 8.4L23.4 22h-6.7l-5.3-7-6.1 7H2l7.9-9L1.6 2h6.9l4.8 6.4zM17.9 20h1.8L7.5 3.9h-2z"/>',
-  badge:'<path fill="#239bfa" stroke="none" d="M12 0l3.1 2.2 3.9-.1 1.1 3.8 3.1 2.1-1 4 1 3.8-3.1 2.3-1.1 3.8-3.9-.1L12 24l-3.1-2.2-3.9.1-1.1-3.8-3.1-2.3 1-3.8-1-4 3.1-2.1L5 2.1l3.9.1z"/><path stroke="white" stroke-width="2.4" d="m7.6 12.2 2.8 2.8 6-6"/>',
   lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
   plus:'<path d="M5 12h14M12 5v14"/>',
   edit:'<path d="M4 20h4L21 7l-4-4L4 16zM14 6l4 4"/>',

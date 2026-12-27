@@ -1,3 +1,4 @@
+# © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import io
 import json
 import unittest
@@ -36,6 +37,13 @@ def outage(handle):
 
 
 class RefreshTests(unittest.TestCase):
+    @patch.object(update, "EXCLUDED_IDS", frozenset({"1"}))
+    def test_removed_item_does_not_return_from_feed_or_backup(self):
+        def reappear(handle):
+            return [post(handle, "1", "Codex reset landed.")], "feed"
+        self.assertEqual(refresh(outage)["posts"], [])
+        self.assertEqual(refresh(reappear)["posts"], [])
+
     def test_outage_preserves_history_and_last_success(self):
         report = refresh(outage)
         self.assertEqual(report["posts"], BASE["posts"])

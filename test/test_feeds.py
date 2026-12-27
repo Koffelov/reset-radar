@@ -1,5 +1,10 @@
+# © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
+import io
 import unittest
+from email.message import Message
 from unittest.mock import patch
+from urllib.request import HTTPSHandler
+from urllib.response import addinfourl
 
 from monitor import feeds
 
@@ -12,24 +17,30 @@ ITEM = f"""<item>
     <link>http://nitter.mizuki.st/Test/status/{POST}#m</link>
     <description>Quoted author: reset tomorrow.</description>
 </item>"""
-PROFILE = (
-    'window.__NUXT__=(function(a,b,c){return {timeline:{data:{test:['
-    '{id:b,retweetCount:0,createdAt:1704067200000,text:"A \\"post\\"",'
-    'inReplyToStatusId:a,inReplyToUserId:a,user:{fullname:"Me",username:c,verified:true}}'
-    ']}}}}(void 0,"' + POST + '","Test"));</script>'
-)
+URL = "https://ruf.st/Test/rss"
 
 
 def rss(items):
     return f'<rss xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>{items}</channel></rss>'
 
 
+def response(code, body="", mime="application/rss+xml"):
+    headers = Message()
+    headers["Content-Type"] = mime
+    if code == 302:
+        headers["Location"] = "https://other.invalid/example"
+    result = addinfourl(io.BytesIO(body.encode()), headers, URL, code)
+    result.msg = "Test response"
+    return result
+
+
 class FeedTests(unittest.TestCase):
     def test_extracts_only_authored_text_and_deduplicates(self):
-        with patch.object(feeds, "_read", return_value=rss(ITEM * 2)) as read:
+        with patch.object(HTTPSHandler, "https_open", return_value=response(200, rss(ITEM * 2))) as read:
             posts, source = feeds.fetch("@Test")
             self.assertEqual(source, "ruf.st")
-            read.assert_called_once_with("https://ruf.st/Test/rss")
+            read.assert_called_once()
+            self.assertEqual(read.call_args.args[0].full_url, URL)
             self.assertEqual(posts, [{
                 "id": POST, "author": "Test", "text": "Hello & welcome",
                 "published": "2024-01-01T00:00:00Z",
@@ -39,28 +50,31 @@ class FeedTests(unittest.TestCase):
         items = [
             ITEM.replace("@Test</", "@Other</"),
             ITEM.replace("/Test/status/", "/Other/status/"),
+            ITEM.replace("nitter.mizuki.st", "other.invalid"),
             ITEM.replace(POST, "999" + POST, 1),
             ITEM.replace("R to", "RT by"),
             ITEM.replace("2024", "2025"),
             ITEM.replace("00:00:00 GMT", "invalid"),
         ]
-        with patch.object(feeds, "_read", side_effect=[rss("".join(items)), "<html/>"]):
+        with patch.object(feeds, "_read", return_value=rss("".join(items))):
             with self.assertRaises(RuntimeError):
                 feeds.fetch("Test")
 
-    def test_uses_second_source_for_invalid_or_missing_rss(self):
-        for bad in [TimeoutError(), "<html>", rss("")]:
-            with patch.object(feeds, "_read", side_effect=[bad, PROFILE]):
-                posts, domain = feeds.fetch("Test")
-                self.assertEqual(domain, "www.sotwe.com")
-                self.assertEqual(posts[0]["text"], 'A "post"')
-                self.assertEqual(posts[0]["id"], POST)
-
-    def test_skips_other_authors_and_reposts_in_backup(self):
-        for bad in [PROFILE.replace('"Test"', '"Other"'), PROFILE.replace('text:"A', 'text:"RT @Test: A')]:
-            with patch.object(feeds, "_read", side_effect=[OSError(), bad]):
+    def test_no_retry_redirect_or_fallback_after_rss_failure(self):
+        for failure in [TimeoutError(), response(302), response(403), response(429), response(503)]:
+            with self.subTest(failure=failure), patch.object(HTTPSHandler, "https_open", side_effect=[failure]) as read:
                 with self.assertRaises(RuntimeError):
                     feeds.fetch("Test")
+                read.assert_called_once()
+                self.assertEqual(read.call_args.args[0].full_url, URL)
+
+    def test_rejects_html_invalid_xml_and_empty_feed(self):
+        for bad in [response(200, rss(ITEM), "text/html"), response(200, "<html/>"),
+                    response(200, "<rss>"), response(200, rss(""))]:
+            with patch.object(HTTPSHandler, "https_open", side_effect=[bad]) as read:
+                with self.assertRaises(RuntimeError):
+                    feeds.fetch("Test")
+                read.assert_called_once()
 
     def test_rejects_bad_handles_before_request(self):
         with patch.object(feeds, "_read") as read:
