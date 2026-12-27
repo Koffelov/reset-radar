@@ -2,6 +2,7 @@
 import {icon, pixel} from "./art.mjs";
 import {forecast, parts, localTime, plus, day, HOUR, DAY, personal} from "./forecast.mjs";
 import {timerMarkup, drawTime} from "./timer.mjs";
+import {animateDigits} from "./transitions.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs";
 
 const $ = id => document.getElementById(id);
@@ -149,8 +150,15 @@ function hero(now) {
   $("heroText").innerHTML=`<div class="kicker"><i></i>${label}</div>${body}`;
   updateTimer(now);
 }
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+function showPixels(el, previous) {
+  animateDigits(el, previous, "pixels");
+}
 function updateTimer(now) {
-  if (model?.next && $("count")) drawTime($("count"),timeLeft(model.next.time,now));
+  const count = $("count");
+  if (!model?.next || !count) return;
+  const animate = !reducedMotion.matches && !$("forecastPage").hidden && !$("finale").open;
+  drawTime(count,timeLeft(model.next.time,now),animate ? showPixels : undefined);
 }
 function relative(ms, now) {
   const n=Math.max(1,Math.ceil((ms-now)/60000));

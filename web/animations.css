@@ -29,9 +29,7 @@ body:not(.paused) #pause svg+svg,.paused #pause svg:first-child{display:none}
 .choice strong span{color:var(--accent);font-size:14px;font-variant-numeric:tabular-nums}
 .choice small{display:block;font-size:14px;color:var(--sub);margin-top:3px}
 .hint{color:var(--sub);font-size:14px;margin-top:18px}
-.incoming,.outgoing{display:block;text-align:center;transform-origin:center}
-.outgoing,.beam{position:absolute;inset:0;pointer-events:none}
-.beam{width:2px;height:84%;margin-block:auto;background:currentColor;box-shadow:0 0 8px currentColor}
+.beam{position:absolute;inset:0;pointer-events:none;width:2px;height:84%;margin-block:auto;background:currentColor;box-shadow:0 0 8px currentColor}
 @media(max-width:1120px){
   #hero{aspect-ratio:auto}
   .choice{gap:12px;padding:15px}

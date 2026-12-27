@@ -68,6 +68,9 @@ em{font-style:normal;color:#205dff}
    Center the ink of the full number, including narrow pairs like 11. */
 .tile b,.sampleDigits{position:relative;left:.02679em;font:400 var(--digit-size)/.78 Jersey10,monospace;letter-spacing:0}
 .tile b{width:100%;min-width:max-content}
+.incoming,.outgoing{display:block;text-align:center;transform-origin:center}
+.outgoing{position:absolute;inset:0;pointer-events:none}
+.outgoing::before{content:attr(data-digits)}
 .tile small{font-size:inherit;line-height:1.35;letter-spacing:-.2px;font-weight:520;color:#495f7e}
 .tile:last-child{color:#194fe4}
 [data-theme=dark] .tile:last-child{color:#9fdcff}
