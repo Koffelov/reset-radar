@@ -336,11 +336,6 @@ h2{font-size:23px}
 h1{font-size:clamp(47px,4.7vw,61px)}
 h1.long{font-size:clamp(35px,3.65vw,49px)}
 .day b{font-family:Russo,Onest,sans-serif;font-weight:400}
-.heroMeta{display:flex;align-items:center;gap:10px}
-#sample{color:#194da7;background:#ffffff73;border:1px solid #fff9;border-radius:40px;padding:6px 12px;gap:6px;font-size:13px;font-weight:650;line-height:1.35}
-#sample:hover{background:#fff}
-[data-theme=dark] #sample{color:#c9ddff;background:#14357290;border-color:#8ea8ef54}
-[data-theme=dark] #sample:hover{background:#254283}
 .tile{min-width:88px;padding:5px 10px 9px;box-shadow:0 4px 0 #456ab81c,0 5px 10px #1947970b}
 .tile b{display:flex;justify-content:center;font:400 66px/.83 Jersey10,monospace;letter-spacing:0}
 .tile b span,.tile b i{display:block;height:.83em}
@@ -363,15 +358,13 @@ h1.long{font-size:clamp(35px,3.65vw,49px)}
 @media(max-width:760px){
   h2{font-size:20px}
   h1{font-size:39px}
-  #sample{font-size:12px}
   .day b{font-size:14px}
 }
 @media(max-width:600px){
-  .heroMeta{justify-content:center;gap:7px}
   h1{font-size:clamp(32px,9.3vw,45px)}
   h1.long{font-size:28px}
   h2{font-size:18px}
-  #sample,.kicker{font-size:12px;padding:6px 10px}
+  .kicker{font-size:12px;padding:6px 10px}
   .tile{min-width:67px;padding:3px 8px 5px}
   .tile b{font-size:48px}
   #heroText{padding-top:17px;padding-bottom:168px}
@@ -379,7 +372,7 @@ h1.long{font-size:clamp(35px,3.65vw,49px)}
 }
 @media(max-width:374px){
   .brand{font-size:17px}
-  .kicker,#sample{font-size:11px;padding:5px 8px;gap:5px}
+  .kicker{font-size:11px;padding:5px 8px;gap:5px}
   h2{font-size:16px}
   h1{font-size:30px}
   .tile{min-width:61px}

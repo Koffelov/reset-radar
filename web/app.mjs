@@ -146,14 +146,7 @@ function hero(now) {
     else if(latest?.kind==="cancelled") { title="Планы изменились"; copy=latest.summary; }
     body=`<h1 class="long">${title}</h1><p class="copy">${esc(copy)}</p><button class="more" data-open="about">Как устроен прогноз ${icon("right",16)}</button>`;
   }
-  $("heroText").innerHTML=`<div class="heroMeta">
-    <div class="kicker"><i></i>${label}</div>
-    <button id="sample" title="Посмотреть последние 10 секунд" aria-label="Показать демо отсчёта на 10 секунд" aria-haspopup="dialog">
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 2.6C3 1.5 4.2 1 5 1.5l9 5.4c.8.5.8 1.7 0 2.2l-9 5.4c-.8.5-2 0-2-1.1Z"/></svg>
-      Демо · 10 с
-    </button>
-  </div>${body}`;
-  $("sample").onclick=finale.preview;
+  $("heroText").innerHTML=`<div class="kicker"><i></i>${label}</div>${body}`;
   updateTimer(now);
 }
 function rollDigits(el,value) {
