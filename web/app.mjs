@@ -1,6 +1,7 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import {icon, pixel} from "./art.mjs";
 import {forecast, parts, localTime, plus, day, HOUR, DAY, personal} from "./forecast.mjs";
+import {timerMarkup, drawTime} from "./timer.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs";
 
 const $ = id => document.getElementById(id);
@@ -37,7 +38,6 @@ const date = (ms, options = {day:"numeric",month:"long"}, z=zone) =>
   new Intl.DateTimeFormat("ru-RU",{...options,timeZone:z}).format(ms);
 const clock = ms => parts(ms, zone).substring(11);
 const stamp = ms => date(ms) + ", " + clock(ms);
-const pad = n => String(n).padStart(2,"0");
 const offset = (z, ms=Date.now()) => new Intl.DateTimeFormat("en",{timeZone:z,timeZoneName:"shortOffset"})
   .formatToParts(ms).find(x=>x.type==="timeZoneName").value.replace("GMT","UTC");
 const link = (post, text="Пост в X") => `<a class="source" href="https://x.com/${esc(post.author)}/status/${esc(post.id)}" target="_blank" rel="noopener">${text} ${icon("arrow",15)}</a>`;
@@ -135,7 +135,7 @@ function hero(now) {
     body=`<h1>Ресет <em>${title}</em></h1>
       <p class="when">${icon("calendar",20)} ${date(next.time)}, до ${clock(next.time)} <span>·</span> ${offset(zone,next.time)}</p>
       <div id="count" role="timer" aria-label="До указанного срока">
-        ${["часов","минут","секунд"].map((unit,i)=>`<div class="tile"><b id="t${i}">00</b><small>${unit}</small></div>`).join('<span class="colon" aria-hidden="true"></span>')}
+        ${timerMarkup}
       </div>`;
   } else {
     let title="Пока без анонса", copy="Команда OpenAI пока не назвала дату следующего сброса.";
@@ -149,38 +149,8 @@ function hero(now) {
   $("heroText").innerHTML=`<div class="kicker"><i></i>${label}</div>${body}`;
   updateTimer(now);
 }
-function rollDigits(el,value) {
-  const digits=pad(value);
-  if (el.dataset.value===digits) return;
-  if (el.children.length!==digits.length) {
-    el.replaceChildren(...Array.from(digits,digit=>{
-      const slot=document.createElement("span");
-      slot.appendChild(document.createElement("i")).textContent=digit;
-      return slot;
-    }));
-  } else {
-    [...el.children].forEach((slot,i)=>{
-      if(slot.textContent===digits[i]) return;
-      const next=document.createElement("i");
-      next.dataset.previous=slot.textContent;
-      next.textContent=digits[i];
-      slot.replaceChildren(next);
-    });
-  }
-  el.dataset.value=digits;
-}
 function updateTimer(now) {
-  if (!model?.next || !$("t0")) return;
-  const s=timeLeft(model.next.time,now);
-  [Math.floor(s/3600), Math.floor(s/60)%60,s%60].forEach((value,i)=>{
-    const el=$("t"+i);
-    if(el.dataset.value!==pad(value)) {
-      rollDigits(el,value);
-      const forms=[["час","часа","часов"],["минута","минуты","минут"],["секунда","секунды","секунд"]];
-      const unit=value%100>=11 && value%100<=14 ? 2 : value%10===1 ? 0 : value%10>=2 && value%10<=4 ? 1 : 2;
-      el.nextElementSibling.textContent=forms[i][unit];
-    }
-  });
+  if (model?.next && $("count")) drawTime($("count"),timeLeft(model.next.time,now));
 }
 function relative(ms, now) {
   const n=Math.max(1,Math.ceil((ms-now)/60000));

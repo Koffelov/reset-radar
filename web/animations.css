@@ -1,0 +1,73 @@
+/* © 2026 Koffelov · Reset Radar · See LICENSE.md for terms. */
+main{padding-bottom:32px}
+.back{display:inline-flex}
+#hero{width:100%;min-height:295px;aspect-ratio:3.52}
+h1{font-size:clamp(44px,4.2vw,59px);margin:17px 0 0}
+#number{margin-right:.08em}
+#count{margin-top:22px}
+.heading{margin:26px 0 15px}
+.speed{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);padding:3px;border-radius:12px}
+.speed button{height:32px;min-width:54px;border-radius:9px;font-size:15px;font-weight:650;color:var(--body)}
+.speed [aria-pressed=true],.speed [aria-pressed=true]:hover{background:var(--accent);color:var(--panel)}
+body:not(.paused) #pause svg+svg,.paused #pause svg:first-child{display:none}
+.paused .colon::before,.paused .colon::after{animation-play-state:paused}
+.paused .kicker i{background:#edab3e;box-shadow:none}
+#choices{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.choice{
+  gap:16px;border:1px solid var(--line);border-radius:var(--rad);padding:20px;
+  justify-content:flex-start;text-align:left;background:var(--panel);box-shadow:var(--shadow)
+}
+.choice:hover{border-color:var(--accent)}
+.choice[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--soft)}
+.miniClock{
+  display:grid;place-items:center;flex:none;width:72px;height:72px;border-radius:16px;
+  background:var(--soft);color:var(--accent);--digit-size:56px
+}
+.choice[aria-pressed=true] .miniClock{background:var(--accent);color:var(--panel)}
+.sampleDigits{width:100%;text-align:center}
+.choice strong{display:flex;align-items:center;gap:9px;font-size:18px;letter-spacing:-.03em}
+.choice strong span{color:var(--accent);font-size:14px;font-variant-numeric:tabular-nums}
+.choice small{display:block;font-size:14px;color:var(--sub);margin-top:3px}
+.hint{color:var(--sub);font-size:14px;margin-top:18px}
+.incoming,.outgoing{display:block;text-align:center;transform-origin:center}
+.outgoing,.beam{position:absolute;inset:0;pointer-events:none}
+.beam{width:2px;height:84%;margin-block:auto;background:currentColor;box-shadow:0 0 8px currentColor}
+@media(max-width:1120px){
+  #hero{aspect-ratio:auto}
+  .choice{gap:12px;padding:15px}
+  .choice strong{font-size:16px;gap:6px}
+  .choice small{font-size:13px}
+  .miniClock{width:62px;height:62px;--digit-size:50px}
+}
+@media(max-width:960px){
+  #choices{grid-template-columns:repeat(2,1fr);gap:12px}
+}
+@media(max-width:760px){
+  #hero{min-height:248px}
+  h1{font-size:36px}
+  .choice small{display:none}
+  .heading{margin:18px 0 12px}
+}
+@media(max-width:600px){
+  .back{font-size:13px;margin-right:3px}
+  #hero{min-height:0;aspect-ratio:auto}
+  #heroText{padding:16px 8px 121px}
+  .scene,[data-theme=dark] .scene{height:144px;background-size:cover;background-position:90% 76%}
+  #count{margin-top:12px}
+  h1{font-size:clamp(27px,8vw,36px);margin:9px 0 0}
+  h2{font-size:17px}
+  #choices{gap:9px}
+  .choice{flex-direction:column;gap:5px;border-radius:16px;padding:10px 3px}
+  .choice strong{font-size:15px}
+  .choice strong span{font-size:13px}
+  .miniClock{height:46px;--digit-size:46px;border-radius:11px}
+  .speed button{min-width:40px;font-size:13px}
+  .hint{font-size:13px;margin:13px 4px 0;text-align:center}
+}
+@media(max-width:374px){
+  .back svg{display:none}
+  .choice strong{gap:4px;font-size:14px}
+  .choice strong span{font-size:12px}
+  h2{font-size:15px}
+  .speed button{min-width:35px}
+}
