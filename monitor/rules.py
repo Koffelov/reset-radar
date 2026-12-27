@@ -20,7 +20,7 @@ REVIEWED = {
     "2136995950824673692": [
         ("done", None, "Plus", "Тибо подтвердил, что после задержки лимиты Plus сброшены."),
         ("announced", "2026-12-28T00:00:00Z", "",
-         "Тибо анонсировал ещё один праздничный сброс. Тарифы не указаны."),
+         "Анонсирован ещё один праздничный сброс. Тарифы не указаны."),
     ],
     "2136713824992731588": [
         ("hint", None, "", "Тибо предложил сбрасывать лимиты несколько дней подряд. Даты не названы."),
@@ -131,6 +131,13 @@ def analyze(post: dict) -> list[dict]:
     text = re.split(r"[.!] please let (?:me|us) know if ", text, maxsplit=1)[0]
     if author != "thsottiaux" and not re.search(r"\bcodex\b", text):
         return []
+    # A specific multi-day proposal is a lead, never a set of confirmed dates.
+    series = re.search(r"\b(?:daily resets?|resets? (?:daily|every (?:single )?day))\b", text)
+    if (series and author == "thsottiaux" and not _NEGATIVE.search(text)
+            and re.search(r"\b(?:for (?:a few|several|the next)|next few days)\b", text)
+            and not _UNRELATED.search(text.replace("every ", "")) and "?" not in text):
+        return [dict(kind="hint", at=None, plan="", series=True,
+                     summary="Тибо упомянул серию ежедневных сбросов. Точных дат пока нет.")]
     if re.search(r'^rt\b|["“”]|^>', text) or _UNRELATED.search(text) or _ROUTINE.search(text):
         return []
     if "chatgpt" in text and "codex" not in text:
@@ -165,4 +172,13 @@ def analyze(post: dict) -> list[dict]:
             summary = f"{subject} упоминает возможный сброс{scope}. Точный срок не подтверждён."
     else:
         return []
-    return [dict(kind=kind, at=at, plan=plan, summary=summary)]
+    event = dict(kind=kind, at=at, plan=plan, summary=summary)
+    if kind == "hint" and not _OTHER_DATE.search(text):
+        today = bool(re.search(r"\b(today|tonight)\b", text))
+        tomorrow = bool(re.search(r"\btomorrow\b", text))
+        if today != tomorrow:
+            # Keep the entire possible interval. Do not invent a local hour.
+            date = published.astimezone(PACIFIC).date() + timedelta(days=int(tomorrow))
+            start = datetime.combine(date, datetime.min.time(), PACIFIC)
+            event["window"] = [_iso(max(published, start)), _iso(start + timedelta(days=1))]
+    return [event]

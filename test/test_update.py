@@ -1,0 +1,115 @@
+import io
+import json
+import unittest
+from contextlib import redirect_stdout
+from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
+
+from monitor import update
+
+
+NOW = datetime(2026, 12, 27, 2, 39, tzinfo=UTC)
+TIBO = "thsottiaux"
+LATEST = "2026-12-27T01:21:52Z"
+BASE = {
+    "schema": 1,
+    "attempted": LATEST,
+    "sources": {TIBO: {"ok": True, "checked": LATEST, "latest": LATEST, "via": "old"}},
+    "posts": [{
+        "id": "1", "author": TIBO, "published": LATEST,
+        "events": [{"kind": "done", "at": LATEST, "plan": "Plus", "summary": "Сброс Plus."}],
+    }],
+}
+
+
+def post(handle, id, text, published=LATEST):
+    return {"id": id, "author": handle, "text": text, "published": published}
+
+
+def refresh(fetcher, base=BASE):
+    with redirect_stdout(io.StringIO()):
+        return update.refresh(base, NOW, fetcher)
+
+
+def outage(handle):
+    raise RuntimeError(f"No feed for {handle}")
+
+
+class RefreshTests(unittest.TestCase):
+    def test_outage_preserves_history_and_last_success(self):
+        report = refresh(outage)
+        self.assertEqual(report["posts"], BASE["posts"])
+        self.assertEqual(report["attempted"], update.iso(NOW))
+        self.assertEqual(report["sources"][TIBO], {**BASE["sources"][TIBO], "ok": False})
+        self.assertTrue(BASE["sources"][TIBO]["ok"])
+        self.assertEqual(set(report["sources"]), set(update.HANDLES))
+        self.assertFalse(any(s["ok"] for s in report["sources"].values()))
+
+    def test_partial_outage_and_repeat_run(self):
+        def fetch(handle):
+            if handle != "OpenAI":
+                return outage(handle)
+            return [
+                post(handle, "2", "Codex reset tomorrow at 4pm PST.", "2026-12-27T02:15:00Z"),
+                post(handle, "3", "Unrelated content", "2026-12-27T02:10:00Z"),
+                post(TIBO, "4", "Reset landed."),
+            ], "mirror"
+
+        report = refresh(fetch)
+        self.assertEqual(refresh(fetch, report), report)
+        self.assertEqual([p["id"] for p in report["posts"]], ["2", "1"])
+        self.assertNotIn("text", report["posts"][0])
+        self.assertEqual(report["posts"][0]["events"][0]["at"], "2026-12-28T00:00:00Z")
+        self.assertEqual(report["sources"]["OpenAI"], {
+            "ok": True, "checked": update.iso(NOW), "latest": "2026-12-27T02:15:00Z",
+            "via": "mirror",
+        })
+        self.assertFalse(report["sources"][TIBO]["ok"])
+
+    def test_older_mirror_cannot_advance_last_success(self):
+        def fetch(handle):
+            if handle != TIBO:
+                return outage(handle)
+            return [post(TIBO, "5", "Hello", "2026-12-26T17:00:00Z")], "stale"
+
+        report = refresh(fetch)
+        self.assertEqual(report["sources"][TIBO], {**BASE["sources"][TIBO], "ok": False})
+        self.assertEqual(report["posts"], BASE["posts"])
+
+    def test_removes_expired_history_from_snapshot_and_feed(self):
+        cutoff = NOW - timedelta(days=update.ROLLING_DAYS)
+        old = update.iso(cutoff - timedelta(seconds=1))
+        base = {**BASE, "posts": [
+            {**BASE["posts"][0], "id": "6", "published": update.iso(cutoff)},
+            {**BASE["posts"][0], "id": "7", "published": old},
+        ]}
+
+        def fetch(handle):
+            if handle != "OpenAIDevs":
+                return outage(handle)
+            return [post(handle, "8", "Codex reset landed.", old)], "archive"
+
+        self.assertEqual([p["id"] for p in refresh(fetch, base)["posts"]], ["6"])
+
+    @patch.object(update.time, "sleep")
+    @patch.object(update, "urlopen")
+    def test_previous_retries_before_accepting_a_valid_snapshot(self, read, sleep):
+        read.side_effect = [
+            TimeoutError(), io.BytesIO(b"not JSON"), io.BytesIO(json.dumps(BASE).encode())
+        ]
+        self.assertEqual(update.previous(), BASE)
+        self.assertEqual(read.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch.object(update.time, "sleep")
+    @patch.object(update, "urlopen")
+    def test_invalid_prior_snapshot_fails_closed(self, read, sleep):
+        for invalid in [[], {"schema": 1, "posts": []}, {**BASE, "schema": 2}, {**BASE, "posts": {}}]:
+            with self.subTest(data=invalid):
+                read.reset_mock()
+                sleep.reset_mock()
+                read.side_effect = [io.BytesIO(json.dumps(invalid).encode()) for _ in range(3)]
+                with self.assertRaises(RuntimeError):
+                    update.previous()
+                self.assertEqual(read.call_count, 3)
+                self.assertEqual(sleep.call_count, 2)

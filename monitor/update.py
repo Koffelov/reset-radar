@@ -27,7 +27,8 @@ def previous():
         try:
             with urlopen(f"{SITE}?t={int(time.time())}", timeout=15) as result:
                 data = json.loads(result.read(512_000))
-            if data.get("schema") != 1 or not isinstance(data["posts"], list):
+            if (not isinstance(data, dict) or data.get("schema") != 1
+                    or not isinstance(data.get("posts"), list) or not isinstance(data.get("sources"), dict)):
                 raise ValueError("unexpected snapshot format")
             return data
         except (OSError, ValueError, KeyError) as exc:

@@ -1,0 +1,365 @@
+import {icon, pixel} from "./art.mjs";
+import {forecast, parts, localTime, plus, day, HOUR, DAY, personal} from "./forecast.mjs";
+
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const authors = {
+  thsottiaux: ["Tibo","2093807917833281537/2yBgpwVV"],
+  OpenAIDevs: ["OpenAI Developers","2022002720971096064/l3Kyt4qt"],
+  OpenAI: ["OpenAI","1885410181409820672/ztsaR0JW"]
+};
+const labels = {
+  done: "Состоялся", announced: "Анонсирован", hint:"Возможен",
+  quiet:"Нет данных", elapsed:"Ждём ответ", cancelled:"Снят"
+};
+const zones = {
+  "Europe/Kaliningrad":"Калининград", "Europe/Moscow":"Москва", "Europe/Samara":"Самара",
+  "Asia/Yekaterinburg":"Екатеринбург", "Asia/Omsk":"Омск", "Asia/Novosibirsk":"Новосибирск",
+  "Asia/Krasnoyarsk":"Красноярск", "Asia/Irkutsk":"Иркутск", "Asia/Yakutsk":"Якутск",
+  "Asia/Vladivostok":"Владивосток", "Asia/Magadan":"Магадан", "Asia/Kamchatka":"Камчатка",
+  "Europe/Minsk":"Минск", "Europe/Kiev":"Киев", "Europe/Kyiv":"Киев", "Asia/Almaty":"Алматы",
+  "Asia/Tashkent":"Ташкент", "Asia/Dubai":"Дубай", "Europe/Berlin":"Берлин", "Europe/London":"Лондон",
+  "Asia/Tokyo":"Токио", "America/New_York":"Нью-Йорк", "America/Los_Angeles":"Лос-Анджелес", UTC:"UTC"
+};
+const device = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const allowed = new Set([device, ...Object.keys(zones), ...(Intl.supportedValuesOf?.("timeZone") || [])]);
+const city = z => zones[z] || z.split("/").pop().replaceAll("_", " ");
+const read = k => { try { return localStorage.getItem("radar."+k); } catch { return null; } };
+const save = (k,v) => { try { localStorage.setItem("radar."+k,v); } catch { toast("Сохранено только до закрытия страницы"); } };
+let zone = allowed.has(read("zone")) ? read("zone") : device;
+let settings = {week: Number(read("week")) || 0, short: Number(read("short")) || 0};
+let report = {posts:[],sources:{}}, model, times, lastDay, lastMinute, active = "all", toastId, loading = false;
+let lastCheck = 0;
+const date = (ms, options = {day:"numeric",month:"long"}, z=zone) =>
+  new Intl.DateTimeFormat("ru-RU",{...options,timeZone:z}).format(ms);
+const clock = ms => parts(ms, zone).substring(11);
+const stamp = ms => date(ms) + ", " + clock(ms);
+const pad = n => String(n).padStart(2,"0");
+const offset = (z, ms=Date.now()) => new Intl.DateTimeFormat("en",{timeZone:z,timeZoneName:"shortOffset"})
+  .formatToParts(ms).find(x=>x.type==="timeZoneName").value.replace("GMT","UTC");
+const link = (post, text="Пост в X") => `<a class="source" href="https://x.com/${esc(post.author)}/status/${esc(post.id)}" target="_blank" rel="noopener">${text} ${icon("arrow",15)}</a>`;
+function toast(text) {
+  $("toast").textContent=text;
+  $("toast").hidden=false;
+  clearTimeout(toastId);
+  toastId=setTimeout(()=>$("toast").hidden=true,3200);
+}
+function setDates(week, short) {
+  settings = {week, short};
+  save("week", week);
+  save("short", short);
+}
+function applyFragment() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (!params.has("week") && !params.has("short")) return;
+  const now=Date.now();
+  function valid(key, len) {
+    const n=Number(params.get(key))*1000;
+    return n > now && n <= now+len+60000 && Number.isSafeInteger(n) ? n : 0;
+  }
+  const week=valid("week",7*DAY), short=valid("short",5*HOUR);
+  if (week || short) {
+    setDates(week,short);
+    toast("Личные даты Codex сохранены в этом браузере");
+  } else toast("Срок из ссылки истёк. Обновите личные даты.");
+  history.replaceState(null,"",location.pathname);
+}
+function theme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("theme").innerHTML=icon(dark ? "sun" : "moon",20);
+  $("theme").title=dark ? "Светлая тема" : "Тёмная тема";
+  $("theme").setAttribute("aria-label",$("theme").title);
+  document.querySelector('meta[name="theme-color"]').content=dark ? "#101729" : "#f6f8fc";
+}
+function showZone() {
+  $("zoneBtn").innerHTML=`${icon("globe",19)} <span class="city">${esc(city(zone))}</span><span class="utc">${offset(zone)}</span>${icon("down",15)}`;
+  $("zoneBtn").title=city(zone)+" · "+offset(zone);
+}
+function zoneOptions() {
+  const list=[...allowed].filter(z=>z!==device && (z!=="Europe/Kyiv" || !allowed.has("Europe/Kiev")));
+  $("zone").replaceChildren(new Option("Авто · "+city(device)+" ("+offset(device)+")", "auto"));
+  for (const z of list) {
+    try { $("zone").add(new Option(`${city(z)} · ${offset(z)}`,z)); } catch {}
+  }
+  $("zone").value = zone===device ? "auto" : zone;
+}
+function showModal(id) {
+  if (id==="zoneModal") zoneOptions();
+  if (id==="settings") {
+    const now=Date.now();
+    $("formZone").textContent=city(zone);
+    for(const key of ["week","short"]) {
+      const match=personal(settings,now).find(t=>t.key===key);
+      $(key).value=match ? parts(match.time,zone) : "";
+    }
+    $("formError").textContent="";
+  }
+  document.querySelector("dialog[open]")?.close();
+  $(id).showModal();
+}
+function saveDates(e) {
+  e.preventDefault();
+  const now=Date.now();
+  const result={week:0,short:0};
+  for (const key of ["week","short"]) {
+    if (!$(key).value) continue;
+    const time=localTime($(key).value,zone);
+    const len=key==="week" ? 7*DAY : 5*HOUR;
+    if (!Number.isFinite(time) || time<=now || time>now+len+60000) {
+      $("formError").textContent=key==="week" ? "Выберите время в ближайшие 7 дней." : "Выберите время в ближайшие 5 часов.";
+      $(key).focus();
+      return;
+    }
+    result[key]=settings[key]>now && parts(settings[key],zone)===$(key).value ? settings[key] : time;
+  }
+  if (!result.week && !result.short) {
+    $("formError").textContent="Укажите хотя бы одну дату или нажмите «Очистить».";
+    return;
+  }
+  setDates(result.week,result.short);
+  $("settings").close();
+  render();
+  toast("Личное расписание обновлено");
+}
+function hero(now) {
+  const {next,today,waiting,latest} = model;
+  const target=next && day(next.time,zone);
+  const title=target===today ? "сегодня" : target===plus(today,1) ? "завтра" : next ? date(next.time) : "";
+  let body, label="Лимиты Codex";
+  if(next) {
+    label += next.plan ? " · "+esc(next.plan) : " · Анонс";
+    body=`<h1>Ресет <em>${title}</em></h1>
+      <p class="when">${icon("calendar",20)} ${date(next.time)}, до ${clock(next.time)} <span>·</span> ${offset(zone,next.time)}</p>
+      <div id="count" role="timer" aria-label="До указанного срока">
+        ${["часов","минут","секунд"].map((unit,i)=>`<div class="tile"><b id="t${i}">00</b><small>${unit}</small></div>`).join('<span class="colon" aria-hidden="true"></span>')}
+      </div>`;
+  } else {
+    let title="Пока без анонса", copy="Команда OpenAI пока не назвала дату следующего сброса.";
+    if (waiting) { title="Ждём подтверждения"; copy=`Объявленный срок прошёл ${stamp(waiting.time)}. Сообщения о сбросе пока нет.`; }
+    else if(latest?.kind==="done") { title="Ресет состоялся"; copy=latest.summary+" Нового срока пока нет."; }
+    else if(latest?.kind==="hint") { title="Ресет возможен"; copy=latest.summary; }
+    else if(latest?.kind==="cancelled") { title="Планы изменились"; copy=latest.summary; }
+    body=`<h1 class="long">${title}</h1><p class="copy">${esc(copy)}</p><button class="more" data-open="about">Как устроен прогноз ${icon("right",16)}</button>`;
+  }
+  $("heroText").innerHTML=`<div class="kicker"><i></i>${label}</div>${body}`;
+  updateTimer(now);
+}
+function updateTimer(now) {
+  if (!model?.next || !$("t0")) return;
+  const s=Math.max(0, Math.ceil((model.next.time-now)/1000));
+  [Math.floor(s/3600), Math.floor(s/60)%60,s%60].forEach((value,i)=>{
+    const el=$("t"+i);
+    if(el.textContent!==pad(value) || !el.dataset.ready) {
+      el.textContent=pad(value);
+      el.dataset.ready="1";
+      const forms=[["час","часа","часов"],["минута","минуты","минут"],["секунда","секунды","секунд"]];
+      const unit=value%100>=11 && value%100<=14 ? 2 : value%10===1 ? 0 : value%10>=2 && value%10<=4 ? 1 : 2;
+      el.nextElementSibling.textContent=forms[i][unit];
+    }
+  });
+}
+function relative(ms, now) {
+  const n=Math.max(1,Math.ceil((ms-now)/60000));
+  const d=Math.floor(n/1440), h=Math.floor(n%1440/60);
+  return "через "+(d ? d+" д. "+h+" ч." : (h ? h+" ч. " : "")+(n%60)+" мин.");
+}
+function mine(now) {
+  times=personal(settings,now);
+  const items=times.map(t=>`<div class="personal-item"><div class="mini">${icon(t.key==="week"?"refresh":"clock",21)}</div>
+    <div><h3>${t.label}${t.estimated ? ' <small>оценка</small>' : ''}</h3>
+    <p>${stamp(t.time)} <span>· ${relative(t.time,now)}</span></p></div></div>`).join("");
+  $("mine").innerHTML=(items || `<div class="personal-item"><div class="mini">${icon("refresh",21)}</div>
+    <div><h3>Еженедельный сброс</h3><p>Добавьте своё расписание Codex</p></div></div>`) +
+    `<button data-open="settings" class="adjust">${icon(times.length ? "edit" : "plus",17)} ${times.length ? "Изменить" : "Настроить"}</button>`;
+}
+const shortMonths = ["янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"];
+const weekdays = ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
+function localItems(key) { return times.filter(t=>day(t.time,zone)===key); }
+function week() {
+  $("days").innerHTML=Array.from({length:7},(_,i)=>{
+    const key=plus(model.today,i);
+    const d=new Date(key);
+    const head=i===0?"Сегодня":i===1?"Завтра":weekdays[d.getUTCDay()];
+    const a=model.days.get(key)?.[0];
+    const kind=a?.kind || "quiet";
+    const local=localItems(key);
+    return `<button class="day ${kind}" data-day="${key}" aria-haspopup="dialog">
+      ${local.length ? '<span class="localmark" aria-label="Личный сброс">'+icon("clock",14)+'</span>' : ""}
+      <b>${head}</b><span class="daydate">${d.getUTCDate()} ${shortMonths[d.getUTCMonth()]}</span>
+      <span class="sprite">${pixel(kind)}</span><strong>${local.length && !a ? "По графику" : a?.kind==="done" && a.plan && a.plan.length<6 ? "Сброс "+esc(a.plan) : labels[kind]}</strong>
+    </button>`;
+  }).join("");
+}
+function details(key) {
+  const items=model.days.get(key)||[];
+  const local=localItems(key);
+  let title=date(Date.parse(key),{weekday:"long",day:"numeric",month:"long"},"UTC");
+  $("detail").innerHTML=`<h2 id="dayTitle">${title[0].toUpperCase()+title.slice(1)}</h2>` +
+    items.map(e=>`<div class="explain"><div>${pixel(e.kind)}</div><div><h3>${labels[e.kind]}${e.kind==="announced"?" · до "+clock(e.time):""}</h3>
+      <p>${e.kind==="elapsed"?"Срок прошёл. Подтверждения выполнения пока нет.":esc(e.summary)}</p>
+      ${e.window ? '<p>Возможное окно по местному времени — с '+stamp(Date.parse(e.window[0]))+' до '+stamp(Date.parse(e.window[1]))+'.</p>' : ''}
+      ${link(e.post,"Открыть пост")}</div></div>`).join("") +
+    (!items.length ? '<p>На этот день пока нет публичного анонса. Это не исключает внеплановый сброс.</p>' : "") +
+    local.map(t=>`<p><strong>${t.label} · ${clock(t.time)}</strong><br>${t.estimated?"Предварительно по недельному циклу":"Из личного расписания"}</p>`).join("") +
+    '<button data-open="settings" class="primary">Моё расписание</button>';
+  showModal("dayModal");
+}
+function avatar(handle) {
+  const [name, path]=authors[handle];
+  return `<span class="avatar">${name[0]}<img src="https://pbs.twimg.com/profile_images/${path}_normal.jpg" loading="lazy" alt=""></span>`;
+}
+function feed(historyPage) {
+  const entries = historyPage ? report.posts.filter(p=>active==="all" || p.events.some(e=>e.kind===active)) : report.posts.slice(0,3);
+  $("posts").innerHTML=entries.map(p=>{
+    const author=esc(authors[p.author][0]);
+    const summaries=p.events.filter(e=>!historyPage || active==="all" || e.kind===active).map(e=>{
+      const at=e.at ? Date.parse(e.at) : null;
+      return esc(e.summary)+(e.kind==="announced" && at ? ` Срок — ${date(at)}, до ${clock(at)}.` : "");
+    }).join(" ");
+    return `<article>
+      <div class="postHead">${avatar(p.author)}<div class="by"><b>${author}${icon("badge",16)}</b><span>@${esc(p.author)}</span></div>
+        <span class="posted">${stamp(Date.parse(p.published))}</span></div>
+      <p>${summaries}</p>${link(p,"Читать в X")}
+    </article>`;
+  }).join("") || '<div class="empty">В этой категории пока нет постов.</div>';
+}
+function sources(now) {
+  const list=Object.keys(authors);
+  $("sources").innerHTML=list.map(handle=>{
+    const src=report.sources[handle];
+    const ok=src?.ok && now-Date.parse(src.checked)<3*HOUR;
+    const desc=src?.checked?"Проверено "+stamp(Date.parse(src.checked))+" · "+src.via:"Нет данных";
+    return `<a href="https://x.com/${handle}" target="_blank" rel="noopener" title="${esc(desc)}">
+      ${avatar(handle)}<div><b>${authors[handle][0]}</b><span>@${handle}</span></div>
+      <i class="state ${ok?"ok":""}" aria-label="${ok?"Доступен":"Задержка"}"></i>${icon("arrow",16)}</a>`;
+  }).join("") + '<p>Проверка постов каждый час</p>';
+  const last = Date.parse(report.attempted);
+  const stale=list.filter(handle=>!report.sources[handle]?.ok);
+  $("checked").textContent=last ? "Проверено "+(day(last,zone)===day(now,zone)?"в "+clock(last):stamp(last)) : "Обновить";
+  const issue=!last ? "Сводка недоступна. Попробуйте обновить данные." :
+    now-last>3*HOUR ? "Обновление задерживается. Показаны данные последней проверки." :
+    stale.length ? "Не удалось обновить "+stale.map(h=>"@"+h).join(", ")+". Сохранены предыдущие данные." : "";
+  $("warning").textContent=issue;
+  $("warning").hidden=!issue;
+}
+function route() {
+  const historyPage=location.hash==="#history";
+  $("forecastPage").hidden=historyPage;
+  $("historyPage").hidden=!historyPage;
+  $("all").hidden=historyPage;
+  $("nav").querySelectorAll("a").forEach(a=>{
+    if (a.hash===(historyPage?"#history":"#forecast")) a.setAttribute("aria-current","page");
+    else a.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-kind]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.kind===active));
+  feed(historyPage);
+}
+function render() {
+  const now=Date.now();
+  model=forecast(report.posts,now,zone);
+  lastMinute=Math.floor(now/60000);
+  lastDay=model.today;
+  showZone();
+  hero(now);
+  mine(now);
+  week();
+  sources(now);
+  route();
+}
+async function refresh(manual=false) {
+  if(loading) return;
+  loading=true;
+  $("reload").classList.add("spin");
+  try {
+    const response=await fetch("./data.json?rev="+Math.floor(Date.now()/60000),{cache:"no-store",signal:AbortSignal.timeout(12000)});
+    if(!response.ok) throw Error();
+    const incoming=await response.json();
+    if(incoming.schema!==1 || !Array.isArray(incoming.posts) || !incoming.sources) throw Error();
+    const changed=incoming.attempted!==report.attempted;
+    if(!report.attempted || incoming.attempted >= report.attempted) report=incoming;
+    render();
+    if(manual) toast(changed?"Сводка обновлена":"Новых данных пока нет");
+  } catch {
+    if(!model) render();
+    $("warning").textContent=report.attempted ? "Не удалось загрузить обновление. Показана последняя доступная сводка." : "Не удалось загрузить прогноз. Проверьте подключение и нажмите «Обновить».";
+    $("warning").hidden=false;
+  } finally {
+    lastCheck=Date.now();
+    loading=false;
+    setTimeout(()=>$("reload").classList.remove("spin"),450);
+  }
+}
+function tick() {
+  const now=Date.now();
+  if (document.hidden) return;
+  if (now-lastCheck>5*60000) refresh();
+  if(!model) return;
+  if (model.next?.time<=now || day(now,zone)!==lastDay || times.some(t=>t.time<=now)) render();
+  else if (Math.floor(now/60000)!==lastMinute) {
+    lastMinute=Math.floor(now/60000);
+    mine(now);
+    if (report.attempted && now-Date.parse(report.attempted)>3*HOUR) sources(now);
+  }
+  updateTimer(now);
+}
+function menu(show) {
+  $("nav").classList.toggle("open",show);
+  $("mobileNav").setAttribute("aria-expanded",show);
+  $("mobileNav").innerHTML=icon(show?"close":"menu",20);
+}
+document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
+$("legend").innerHTML=[
+  ["announced","Анонсирован","В посте указан срок. Таймер отсчитывает время до него."],
+  ["done","Состоялся","Автор подтвердил сброс. Проверьте, о каком тарифе идёт речь."],
+  ["hint","Возможен","Есть намёк на продолжение серии. Конкретную дату мы предполагаем."],
+  ["quiet","Нет данных","Постов с указанием на этот день пока нет."]
+].map(([kind,title,desc])=>`<div class="explain"><div>${pixel(kind)}</div><div><h3>${title}</h3><p>${desc}</p></div></div>`).join("");
+$("applyZone").onclick=()=>{
+  const value=$("zone").value;
+  zone=value==="auto"?device:value;
+  save("zone",value);
+  $("zoneModal").close();
+  render();
+};
+$("removeDates").onclick=()=>{
+  setDates(0,0);
+  $("settings").close();
+  render();
+  toast("Личные даты удалены");
+};
+$("personal").onsubmit=saveDates;
+$("theme").onclick=()=>{
+  const dark=document.documentElement.dataset.theme!=="dark";
+  theme(dark);
+  save("theme",dark?"dark":"light");
+};
+$("reload").onclick=()=>refresh(true);
+document.addEventListener("error",ev=>{ if(ev.target.matches?.(".avatar img")) ev.target.remove(); },true);
+document.addEventListener("click",ev=>{
+  const target=ev.target;
+  const btn=target.closest("button");
+  if (btn?.id==="mobileNav") return menu(!$("nav").classList.contains("open"));
+  if ($("nav").classList.contains("open")) menu(false);
+  if(target.tagName==="DIALOG") {
+    const r=target.getBoundingClientRect();
+    if(ev.clientX<r.left || ev.clientX>r.right || ev.clientY<r.top || ev.clientY>r.bottom) target.close();
+  }
+  if (!btn) return;
+  if (btn.hasAttribute("data-close")) btn.closest("dialog").close();
+  if (btn.dataset.open) showModal(btn.dataset.open);
+  if (btn.dataset.day) details(btn.dataset.day);
+  if (btn.dataset.kind) { active=btn.dataset.kind; route(); }
+});
+window.addEventListener("keydown",ev=>{if(ev.key==="Escape") menu(false);});
+window.addEventListener("hashchange",()=>{
+  applyFragment();
+  active="all";
+  render();
+  window.scrollTo(0,0);
+});
+document.addEventListener("visibilitychange",tick);
+applyFragment();
+theme(read("theme")==="dark");
+showZone();
+refresh();
+setInterval(tick,1000);

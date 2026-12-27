@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f6f8fc">
+  <meta name="description" content="Когда следующий сброс лимитов Codex? Прогноз на неделю по постам команды OpenAI в X, таймер и личное расписание.">
+  <meta property="og:title" content="Reset Radar · Сбросы лимитов Codex">
+  <meta property="og:description" content="Проверьте, когда ждать следующий ресет в вашем часовом поясе.">
+  <meta property="og:image" content="https://koffelov.github.io/reset-radar/assets/valley.webp">
+  <title>Reset Radar — сбросы лимитов Codex</title>
+  <link rel="icon" href="assets/radar.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/valley.webp" as="image">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <a class="brand" href="#forecast" aria-label="Reset Radar, главная"><img src="assets/radar.svg" alt="" width="42" height="42"><span>Reset<span>Radar</span></span></a>
+      <nav id="nav" aria-label="Разделы">
+        <a href="#forecast">Прогноз</a>
+        <a href="#history">История</a>
+        <button data-open="about">Как это работает</button>
+      </nav>
+      <div class="tools">
+        <button id="zoneBtn" data-open="zoneModal" aria-label="Часовой пояс"></button>
+        <button id="theme" class="square" aria-label="Сменить тему"></button>
+        <button id="mobileNav" class="square" aria-label="Меню" aria-controls="nav" aria-expanded="false"><i data-icon="menu"></i></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript>Для расчёта прогноза и времени сброса включите JavaScript.</noscript>
+    <div id="warning" role="status" hidden></div>
+    <div id="forecastPage">
+      <section id="hero" aria-label="Ближайший внеплановый сброс">
+        <div class="scene"></div>
+        <div id="heroText"><h1>Лимиты Codex</h1><p>Проверяем расписание…</p></div>
+      </section>
+      <section class="week">
+        <div class="heading">
+          <h2>Прогноз на неделю</h2>
+          <button id="reload" title="Получить последнюю сводку с сайта"><span id="checked">Обновить</span><i data-icon="refresh"></i></button>
+        </div>
+        <div class="days" id="days"></div>
+      </section>
+      <section id="mine" aria-label="Личное расписание"></section>
+    </div>
+    <section id="historyPage" hidden>
+      <h1>История сбросов</h1>
+      <p>Подтверждения и анонсы за последние 90 дней. Для выполненных сбросов указано время публикации.</p>
+      <div class="filters" id="filters">
+        <button data-kind="all" aria-pressed="true">Все</button>
+        <button data-kind="done" aria-pressed="false">Состоялись</button>
+        <button data-kind="announced" aria-pressed="false">Анонсы</button>
+        <button data-kind="hint" aria-pressed="false">Намёки</button>
+      </div>
+    </section>
+    <div class="lower">
+      <section class="feed">
+        <div class="heading"><h2 id="feedTitle">Сигналы из <i data-icon="x"></i></h2><a href="#history" id="all">Вся история <i data-icon="right"></i></a></div>
+        <div id="posts"></div>
+      </section>
+      <aside>
+        <div class="heading"><h2>Источники</h2><button class="info" data-open="about" aria-label="Как проверяются источники"><i data-icon="help"></i></button></div>
+        <div id="sources"></div>
+      </aside>
+    </div>
+  </main>
+  <footer class="wrap"><span>Reset Radar · Независимый проект о Codex</span><a href="https://github.com/Koffelov/reset-radar" target="_blank" rel="noopener">GitHub <i data-icon="arrow"></i></a></footer>
+
+  <dialog id="dayModal" aria-labelledby="dayTitle">
+    <button class="dismiss" aria-label="Закрыть" data-close><i data-icon="close"></i></button>
+    <div id="detail"></div>
+  </dialog>
+  <dialog id="zoneModal" aria-labelledby="zoneTitle">
+    <button class="dismiss" aria-label="Закрыть" data-close><i data-icon="close"></i></button>
+    <h2 id="zoneTitle">Часовой пояс</h2>
+    <p>Даты и время на сайте будут показаны в этом поясе.</p>
+    <label>Местоположение<select id="zone"></select></label>
+    <button class="primary" id="applyZone">Применить</button>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settingTitle">
+    <button class="dismiss" aria-label="Закрыть" data-close><i data-icon="close"></i></button>
+    <h2 id="settingTitle">Мои сбросы Codex</h2>
+    <p>Укажите ближайший сброс из <a href="https://chatgpt.com/codex/settings/usage" target="_blank" rel="noopener">раздела «Использование»</a> или команды <code>/status</code> в Codex. Часовой пояс — <strong id="formZone"></strong>.</p>
+    <form id="personal">
+      <label>Еженедельный сброс<input id="week" type="datetime-local"></label>
+      <label>Пятичасовой сброс <small>если есть</small><input id="short" type="datetime-local"></label>
+      <p class="fine">После недельного сброса покажем предварительную дату через 7 дней. Пятичасовой таймер действует один раз.</p>
+      <p id="formError" role="alert"></p>
+      <div class="actions"><button type="button" class="reset" id="removeDates">Очистить</button><button type="submit" class="primary">Сохранить</button></div>
+    </form>
+    <div class="privacy"><i data-icon="lock"></i> Даты хранятся только в этом браузере</div>
+  </dialog>
+  <dialog id="about" aria-labelledby="aboutTitle">
+    <button class="dismiss" aria-label="Закрыть" data-close><i data-icon="close"></i></button>
+    <h2 id="aboutTitle">Как это работает</h2>
+    <p>Раз в час GitHub Actions проверяет публичные посты Тибо, OpenAI Developers и OpenAI в X через RSS и резервное зеркало. Из-за задержек и особенностей автоматического разбора некоторые посты могут не попасть в ленту.</p>
+    <div class="legend" id="legend"></div>
+    <p>Если время уже вышло, ждём нового поста о результате. Сроки из постов переводятся из часового пояса автора в выбранный вами.</p>
+    <h3>Обычные сбросы</h3>
+    <p>У каждого аккаунта своё расписание. Добавьте недельный или пятичасовой сброс вручную. На компьютере с Codex можно также запустить <a href="https://github.com/Koffelov/reset-radar/blob/main/open_radar.pyw" target="_blank" rel="noopener">open_radar.pyw</a> для обновления дат.</p>
+    <p class="fine">Reset Radar не связан с OpenAI. Публичный анонс может относиться только к части тарифов.</p>
+    <button class="primary" data-open="settings">Моё расписание</button>
+  </dialog>
+  <div id="toast" hidden role="status"></div>
+</body>
+</html>

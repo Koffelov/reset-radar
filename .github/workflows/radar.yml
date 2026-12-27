@@ -17,6 +17,8 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    permissions:
+      contents: write
     outputs:
       ready: ${{ steps.build.outputs.ready }}
     steps:
@@ -29,7 +31,7 @@ jobs:
       - name: Run checks
         run: |
           python -B -m unittest discover -s test
-          if test -f test/forecast.test.mjs; then node --test test/forecast.test.mjs; fi
+          node --test test/forecast.test.mjs
       - name: Check public timelines
         id: build
         env:
@@ -40,12 +42,28 @@ jobs:
             args+=(--resume)
           fi
           python -B -m monitor.update "${args[@]}"
-          if test -f web/index.html; then echo 'ready=true' >> "$GITHUB_OUTPUT"; fi
+          test -s web/index.html
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         if: steps.build.outputs.ready == 'true'
         with:
           path: web
           retention-days: 1
+      - name: Save a recovery copy on new posts or after a week
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git show HEAD:web/data.json > "$RUNNER_TEMP/last.json"
+          if jq --slurp --exit-status '
+            .[0].posts != .[1].posts or
+            ((.[1].attempted|fromdateiso8601) - (.[0].attempted|fromdateiso8601) >= 604800)
+          ' "$RUNNER_TEMP/last.json" web/data.json > /dev/null; then
+            jq -n --rawfile content web/data.json --arg sha "$(git rev-parse HEAD:web/data.json)" \
+              '{sha:$sha, message:"Update public reset history", content:($content|@base64)}' |
+              gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/web/data.json" --input - --silent
+          fi
 
   publish:
     needs: scan
