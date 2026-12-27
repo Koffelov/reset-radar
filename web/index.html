@@ -18,7 +18,7 @@
   <script src="theme.js"></script>
   <link rel="preload" href="assets/jersey10-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/russoone-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
   <link rel="stylesheet" href="countdown.css">
   <script type="module" src="app.mjs?v=6"></script>
 </head>
@@ -50,6 +50,27 @@
       <section id="hero" aria-label="Ближайший внеплановый сброс">
         <div class="scene"></div>
         <div id="heroText"><h1>Лимиты Codex</h1><p>Проверяем расписание…</p></div>
+      </section>
+      <section class="desktop-app" aria-labelledby="desktop-title">
+        <svg class="desktop-icon" width="52" height="52" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">
+          <path fill="#112857" d="M3 3h26v1h2v2h1v15h-1v2h-2v1H19v2h5v1h1v3H7v-3h1v-1h5v-2H3v-1H1v-2H0V6h1V4h2z"/>
+          <path fill="#639bff" d="M3 4h26v1h1v1h1v15h-1v1h-1v1H3v-1H2v-1H1V6h1V5h1zm11 20h4v3h-4zM9 27h14v2H9z"/>
+          <path fill="#fff" d="M3 5h26v1h1v14H2V6h1zm6 22h12v1H9z"/>
+          <path fill="#132d59" d="M4 7h24v12H4z"/>
+          <path fill="#254784" d="M4 7h15v1h-2v1h-2v1h-2v1h-2v1H9v1H7v1H4z"/>
+          <path fill="#43e6ff" d="M10 10h3v6h-3zm9 0h3v6h-3z"/>
+          <path fill="#fff" d="M10 10h3v1h-3zm9 0h3v1h-3z"/>
+          <path fill="#123c9e" d="M3 21h26v1H3z"/>
+          <path fill="#66ffbf" d="M24 21h3v1h-3z"/>
+        </svg>
+        <div class="desktop-copy">
+          <h3 id="desktop-title">Таймер рядом с часами</h3>
+          <p>Windows 10 и 11 · Без установки · <a href="https://github.com/Koffelov/reset-radar/releases/tag/windows-v1.1.0" target="_blank" rel="noopener" title="Описание версии и контрольная сумма SHA-256" aria-label="Версия 1.1.0 на GitHub и контрольная сумма SHA-256">v1.1.0 <span aria-hidden="true">↗</span></a></p>
+        </div>
+        <a class="download" href="https://github.com/Koffelov/reset-radar/releases/download/windows-v1.1.0/ResetRadar.exe" download="ResetRadar.exe" aria-label="Скачать Reset Radar для Windows, файл EXE, 49 КБ">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          Скачать EXE <span>49 КБ</span>
+        </a>
       </section>
       <section class="week">
         <div class="heading">

@@ -94,7 +94,40 @@ h1.long{max-width:55%;font-size:clamp(38px,4vw,54px);line-height:1.05;margin-bot
 [data-theme=dark] .kicker,[data-theme=dark] .tile{background:#142c59ba;border-color:#95b9fd54}
 [data-theme=dark] em,[data-theme=dark] .more{color:#99bdff}
 [data-theme=dark] .colon::before,[data-theme=dark] .colon::after{background:#ccdeff}
-.week{margin-top:32px}
+.desktop-app{
+  display:flex;align-items:center;gap:16px;margin-top:18px;padding:15px 22px;
+  background:var(--soft);border:1px solid #d7e6ff;border-radius:18px
+}
+[data-theme=dark] .desktop-app{border-color:#344d78;background:#182b4d}
+.desktop-copy h3{font:400 19px/1.3 Russo,Onest,sans-serif;letter-spacing:-.02em}
+.desktop-copy p{margin-top:3px;color:var(--body);font-size:14px}
+.desktop-copy a{color:var(--accent);gap:3px;white-space:nowrap}
+.desktop-copy a:hover{text-decoration:underline;text-underline-offset:3px}
+.download{
+  margin-left:auto;justify-content:center;gap:9px;white-space:nowrap;
+  background:#2058ea;color:#fff;font-size:15px;font-weight:660;
+  border-radius:12px;min-height:46px;padding:10px 17px;box-shadow:0 3px 0 #1641b5
+}
+.download span{padding-left:11px;margin-left:2px;border-left:1px solid #ffffff59;font-size:13px;font-weight:540}
+.download:hover{background:#184cd5;color:#fff}
+.download:active{transform:translateY(2px);box-shadow:0 1px 0 #1641b5}
+@media(max-width:760px){
+  .desktop-app{margin-top:14px;gap:12px;padding:14px 16px}
+  .desktop-icon{width:42px;height:42px}
+  .desktop-copy h3{font-size:17px}
+  .desktop-copy p{font-size:13px}
+  .download{font-size:14px;padding:10px 13px}
+}
+@media(max-width:630px){
+  .desktop-app{display:grid;grid-template-columns:auto 1fr;gap:11px;padding:14px 14px 16px}
+  .download{grid-column:1/-1;width:100%;min-height:42px}
+}
+@media(max-width:405px){
+  .desktop-icon{display:none}
+  .desktop-app{grid-template-columns:1fr;text-align:center}
+  .desktop-copy p{font-size:12px}
+}
+.week{margin-top:28px}
 .heading{justify-content:space-between;gap:10px;min-height:34px;margin-bottom:16px}
 #reload{font-size:14px;font-weight:500;gap:9px;color:var(--sub);letter-spacing:-.1px}
 #reload.spin svg{animation:rotate .45s ease-out}
