@@ -16,8 +16,11 @@
   <link rel="preload" href="assets/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
   <meta name="color-scheme" content="light dark">
   <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css?v=2">
-  <script type="module" src="app.mjs?v=2"></script>
+  <link rel="preload" href="assets/jersey10-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/russoone-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="countdown.css">
+  <script type="module" src="app.mjs?v=3"></script>
 </head>
 <body>
   <header>
@@ -109,11 +112,33 @@
     <p>Раз в час GitHub Actions проверяет публичные посты Тибо, OpenAI Developers и OpenAI в X через RSS-ленту ruf.st. Из-за задержек и особенностей автоматического разбора некоторые посты могут не попасть в ленту.</p>
     <div class="legend" id="legend"></div>
     <p>Если время уже вышло, ждём нового поста о результате. Сроки из постов переводятся из часового пояса автора в выбранный вами.</p>
+    <h3>Последние 10 секунд</h3>
+    <p>Оставьте вкладку открытой. За 10 секунд до объявленного срока или личного сброса появится большой таймер. Для приблизительных дат он не включается. Кнопка «Демо» показывает эффект без изменения расписания.</p>
     <h3>Обычные сбросы</h3>
     <p>У каждого аккаунта своё расписание. Добавьте недельный или пятичасовой сброс вручную. На компьютере с Codex можно также запустить <a href="https://github.com/Koffelov/reset-radar/blob/main/open_radar.pyw" target="_blank" rel="noopener">open_radar.pyw</a> для обновления дат.</p>
     <label class="pref"><input id="autoTheme" type="checkbox">Использовать тему устройства</label>
     <p class="fine">Reset Radar не связан с OpenAI или X. Прогнозы могут быть неточными. <a href="terms.html">Условия и данные</a></p>
     <button class="primary" data-open="settings">Моё расписание</button>
+  </dialog>
+  <dialog id="finale" aria-labelledby="finalTitle">
+    <div id="stage">
+      <div class="skyline" aria-hidden="true"></div>
+      <div class="starlight" aria-hidden="true"></div>
+      <div class="stageBar">
+        <div class="brand"><img src="assets/radar.svg" alt="" width="40" height="40"><span>Reset<span>Radar</span></span></div>
+        <span id="demoMark" hidden>Демо</span>
+        <button id="theatre" aria-label="Развернуть на весь экран" title="Развернуть на весь экран" hidden>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+        </button>
+        <button id="skip" aria-label="Закрыть отсчёт" title="Закрыть отсчёт" autofocus><i data-icon="close"></i></button>
+      </div>
+      <div class="finalCenter">
+        <h2 id="finalTitle"></h2>
+        <div id="finalNumber" role="timer" aria-label="Осталось секунд"></div>
+        <div id="power" aria-hidden="true"></div>
+        <p id="finalStatus" role="status"></p>
+      </div>
+    </div>
   </dialog>
   <div id="toast" hidden role="status"></div>
 </body>

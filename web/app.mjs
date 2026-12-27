@@ -1,6 +1,7 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import {icon, pixel} from "./art.mjs";
 import {forecast, parts, localTime, plus, day, HOUR, DAY, personal} from "./forecast.mjs";
+import {mountFinale, timeLeft} from "./countdown.mjs";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -31,6 +32,7 @@ let zone = allowed.has(read("zone")) ? read("zone") : device;
 let settings = {week: Number(read("week")) || 0, short: Number(read("short")) || 0};
 let report = {posts:[],sources:{}}, model, times, lastDay, lastMinute, active = "all", toastId, loading = false;
 let lastCheck = 0;
+const finale=mountFinale();
 const date = (ms, options = {day:"numeric",month:"long"}, z=zone) =>
   new Intl.DateTimeFormat("ru-RU",{...options,timeZone:z}).format(ms);
 const clock = ms => parts(ms, zone).substring(11);
@@ -144,17 +146,43 @@ function hero(now) {
     else if(latest?.kind==="cancelled") { title="Планы изменились"; copy=latest.summary; }
     body=`<h1 class="long">${title}</h1><p class="copy">${esc(copy)}</p><button class="more" data-open="about">Как устроен прогноз ${icon("right",16)}</button>`;
   }
-  $("heroText").innerHTML=`<div class="kicker"><i></i>${label}</div>${body}`;
+  $("heroText").innerHTML=`<div class="heroMeta">
+    <div class="kicker"><i></i>${label}</div>
+    <button id="sample" title="Посмотреть последние 10 секунд" aria-label="Показать демо отсчёта на 10 секунд" aria-haspopup="dialog">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 2.6C3 1.5 4.2 1 5 1.5l9 5.4c.8.5.8 1.7 0 2.2l-9 5.4c-.8.5-2 0-2-1.1Z"/></svg>
+      Демо · 10 с
+    </button>
+  </div>${body}`;
+  $("sample").onclick=finale.preview;
   updateTimer(now);
+}
+function rollDigits(el,value) {
+  const digits=pad(value);
+  if (el.dataset.value===digits) return;
+  if (el.children.length!==digits.length) {
+    el.replaceChildren(...Array.from(digits,digit=>{
+      const slot=document.createElement("span");
+      slot.appendChild(document.createElement("i")).textContent=digit;
+      return slot;
+    }));
+  } else {
+    [...el.children].forEach((slot,i)=>{
+      if(slot.textContent===digits[i]) return;
+      const next=document.createElement("i");
+      next.dataset.previous=slot.textContent;
+      next.textContent=digits[i];
+      slot.replaceChildren(next);
+    });
+  }
+  el.dataset.value=digits;
 }
 function updateTimer(now) {
   if (!model?.next || !$("t0")) return;
-  const s=Math.max(0, Math.ceil((model.next.time-now)/1000));
+  const s=timeLeft(model.next.time,now);
   [Math.floor(s/3600), Math.floor(s/60)%60,s%60].forEach((value,i)=>{
     const el=$("t"+i);
-    if(el.textContent!==pad(value) || !el.dataset.ready) {
-      el.textContent=pad(value);
-      el.dataset.ready="1";
+    if(el.dataset.value!==pad(value)) {
+      rollDigits(el,value);
       const forms=[["час","часа","часов"],["минута","минуты","минут"],["секунда","секунды","секунд"]];
       const unit=value%100>=11 && value%100<=14 ? 2 : value%10===1 ? 0 : value%10>=2 && value%10<=4 ? 1 : 2;
       el.nextElementSibling.textContent=forms[i][unit];
@@ -268,6 +296,7 @@ function render() {
   showZone();
   hero(now);
   mine(now);
+  finale.sync(now,model.next,times);
   week();
   sources(now);
   route();
@@ -298,8 +327,15 @@ async function refresh(manual=false) {
 function tick() {
   const now=Date.now();
   if (document.hidden) return;
+  if (location.hash==="#demo") {
+    history.replaceState(null,"",location.pathname);
+    finale.preview();
+  }
   if (now-lastCheck>5*60000) refresh();
-  if(!model) return;
+  if(!model) {
+    finale.sync(now,null,personal(settings,now));
+    return;
+  }
   if (model.next?.time<=now || day(now,zone)!==lastDay || times.some(t=>t.time<=now)) render();
   else if (Math.floor(now/60000)!==lastMinute) {
     lastMinute=Math.floor(now/60000);
@@ -307,6 +343,7 @@ function tick() {
     if (report.attempted && now-Date.parse(report.attempted)>3*HOUR) sources(now);
   }
   updateTimer(now);
+  finale.sync(now,model.next,times);
 }
 function menu(show) {
   $("nav").classList.toggle("open",show);
@@ -359,6 +396,11 @@ document.addEventListener("click",ev=>{
 });
 window.addEventListener("keydown",ev=>{if(ev.key==="Escape") menu(false);});
 window.addEventListener("hashchange",()=>{
+  if (location.hash==="#demo") {
+    tick();
+    route();
+    return;
+  }
   applyFragment();
   active="all";
   render();
@@ -382,5 +424,8 @@ $("expandWeek").onclick=()=>{
   if (!expanded) $("days").scrollLeft=0;
 };
 showZone();
-refresh();
-setInterval(tick,1000);
+tick();
+function nextTick() {
+  setTimeout(()=>{tick(); nextTick();},1008-Date.now()%1000);
+}
+nextTick();

@@ -1,6 +1,9 @@
 /* © 2026 Koffelov · Reset Radar · See LICENSE.md for terms. */
 @font-face{font-family:Onest;src:url("assets/onest-cyrillic.woff2") format("woff2");font-weight:400 800;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:Onest;src:url("assets/onest-latin.woff2") format("woff2");font-weight:400 800;font-display:swap}
+@font-face{font-family:Russo;src:url("assets/russoone-cyrillic.woff2") format("woff2");font-weight:400;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Russo;src:url("assets/russoone-latin.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Jersey10;src:url("assets/jersey10-latin.woff2") format("woff2");font-weight:400;font-display:swap}
 :root{
   --bg:#f6f8fc;--panel:#fff;--ink:#131f39;--body:#42506a;--sub:#62718a;--line:#e1e6f0;
   --accent:#245ffc;--soft:#ecf3ff;--green:#108462;--gold:#ab6312;--danger:#bf354d;
@@ -327,6 +330,60 @@ footer>div a:first-child{color:var(--body)}
 .back{text-decoration:none;margin-right:8px}
 .legal #clearStatus{color:var(--green);font-size:14px}
 .legal #clearStatus:empty{display:none}
+h1,h2,.brand{font-family:Russo,Onest,sans-serif;font-weight:400;letter-spacing:-.028em}
+.brand{letter-spacing:-.04em}
+h2{font-size:23px}
+h1{font-size:clamp(47px,4.7vw,61px)}
+h1.long{font-size:clamp(35px,3.65vw,49px)}
+.day b{font-family:Russo,Onest,sans-serif;font-weight:400}
+.heroMeta{display:flex;align-items:center;gap:10px}
+#sample{color:#194da7;background:#ffffff73;border:1px solid #fff9;border-radius:40px;padding:6px 12px;gap:6px;font-size:13px;font-weight:650;line-height:1.35}
+#sample:hover{background:#fff}
+[data-theme=dark] #sample{color:#c9ddff;background:#14357290;border-color:#8ea8ef54}
+[data-theme=dark] #sample:hover{background:#254283}
+.tile{min-width:88px;padding:5px 10px 9px;box-shadow:0 4px 0 #456ab81c,0 5px 10px #1947970b}
+.tile b{display:flex;justify-content:center;font:400 66px/.83 Jersey10,monospace;letter-spacing:0}
+.tile b span,.tile b i{display:block;height:.83em}
+.tile b span{overflow:hidden;width:.435em}
+.tile b i{position:relative;text-align:center}
+.tile b i[data-previous]:after{content:attr(data-previous);position:absolute;left:0;top:100%;width:100%}
+.tile b i[data-previous]{animation:roll .4s cubic-bezier(.18,.82,.27,1.09)}
+.tile:last-child{color:#194fe4}
+[data-theme=dark] .tile:last-child{color:#9fdcff}
+.colon:before,.colon:after{border-radius:1px;animation:blink 1s ease-in-out infinite}
+@keyframes roll{from{transform:translateY(-100%)}to{transform:translateY(0)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.42}}
+@media(max-width:880px){
+  .tile b{font-size:56px}
+  .tile{min-width:74px;padding:5px 8px}
+  h1{font-size:44px}
+  h1.long{font-size:34px}
+  .brand{font-size:21px}
+}
+@media(max-width:760px){
+  h2{font-size:20px}
+  h1{font-size:39px}
+  #sample{font-size:12px}
+  .day b{font-size:14px}
+}
+@media(max-width:600px){
+  .heroMeta{justify-content:center;gap:7px}
+  h1{font-size:clamp(32px,9.3vw,45px)}
+  h1.long{font-size:28px}
+  h2{font-size:18px}
+  #sample,.kicker{font-size:12px;padding:6px 10px}
+  .tile{min-width:67px;padding:3px 8px 5px}
+  .tile b{font-size:48px}
+  #heroText{padding-top:17px;padding-bottom:168px}
+  .brand{font-size:19px}
+}
+@media(max-width:374px){
+  .brand{font-size:17px}
+  .kicker,#sample{font-size:11px;padding:5px 8px;gap:5px}
+  h2{font-size:16px}
+  h1{font-size:30px}
+  .tile{min-width:61px}
+}
 @media(max-width:760px){
   #expandWeek{display:flex;margin:6px auto -5px;min-height:40px;padding:4px 18px;font-size:14px;color:var(--accent);font-weight:580}
   .days.expanded{display:grid;grid-template-columns:1fr;margin:0;padding:0;gap:7px;overflow:visible}

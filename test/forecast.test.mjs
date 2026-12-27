@@ -1,10 +1,40 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import test from "node:test";
 import assert from "node:assert/strict";
+import {timeLeft, imminent} from "../web/countdown.mjs";
 import { DAY, HOUR, day, forecast, localTime, parts, personal, plus } from "../web/forecast.mjs";
 
 const now = Date.parse("2026-12-27T02:39:00Z");
 const deadline = Date.parse("2026-12-28T00:00:00Z");
+
+test("countdown starts exactly ten seconds before the deadline, including late arrivals", () => {
+  const item={kind:"announced",time:deadline};
+  assert.equal(imminent(deadline-10001,item,[]),null);
+  for (const [delta,value] of [[10000,10],[9001,10],[9000,9],[2610,3],[10,1]]) {
+    assert.deepEqual(imminent(deadline-delta,item,[]),{time:deadline,type:"public"});
+    assert.equal(timeLeft(deadline,deadline-delta),value);
+  }
+  assert.equal(imminent(deadline,item,[]),null);
+  assert.equal(timeLeft(deadline,deadline+1500),0);
+});
+
+test("uncertain or cancelled events and dismissed timers never reopen", () => {
+  const time=now+2000;
+  for (const kind of ["done","hint","cancelled","elapsed"]) {
+    assert.equal(imminent(now,{kind,time},[{key:"week",time,estimated:true}]),null);
+  }
+  assert.equal(imminent(now,{kind:"announced",time},[{key:"short",time}],new Set([time])),null);
+});
+
+test("exact personal deadlines run without public data, and coincident dates share a timer", () => {
+  const time=now+7000;
+  const week={key:"week",time,estimated:false};
+  const short={key:"short",time:now+3000};
+  assert.deepEqual(imminent(now,null,[week]),{time,type:"week"});
+  assert.deepEqual(imminent(now,null,[week,short]),{time:short.time,type:"short"});
+  assert.deepEqual(imminent(now,{kind:"announced",time},[week]),{time,type:"multiple"});
+  assert.equal(imminent(time+1,null,[week,short]),null);
+});
 const pacific = "America/Los_Angeles", east = "Asia/Vladivostok";
 const iso = t => new Date(t).toISOString();
 const event = (kind, at = null, plan = "") => ({kind, at: at === null ? null : iso(at), plan});
