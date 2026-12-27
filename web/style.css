@@ -46,8 +46,12 @@ nav a[aria-current]::after{content:"";position:absolute;bottom:-1px;height:3px;b
 .city{max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .utc,#mobileNav{display:none}
 .square{width:40px}
+.github{justify-content:center}
+.github svg{color:#000}
+[data-theme=dark] .github svg{color:#fff}
+.github:hover{background:var(--soft);border-color:var(--accent)}
 main{padding-top:30px}
-#hero{isolation:isolate;position:relative;overflow:hidden;min-height:334px;aspect-ratio:3.15;border-radius:26px;box-shadow:inset 0 0 0 1px #638ac31c;display:flex;align-items:center;background:#ccedff;color:#122245}
+#hero{isolation:isolate;position:relative;overflow:hidden;width:100%;min-height:334px;aspect-ratio:3.15;border-radius:26px;box-shadow:inset 0 0 0 1px #638ac31c;display:flex;align-items:center;background:#ccedff;color:#122245}
 .scene{position:absolute;inset:0;z-index:-1;background:url("assets/valley.webp") right center/cover no-repeat}
 .scene:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(236,247,255,.42),transparent 58%)}
 #heroText{padding:31px clamp(36px,4vw,56px);width:100%}
@@ -303,15 +307,14 @@ dialog input,dialog select{margin-top:7px;background:var(--bg);border:1px solid 
 @media(max-width:425px){
   #checked{max-width:119px;text-align:right;line-height:1.2}
   .heading{gap:6px}
-  #zoneBtn{padding:0 7px;font-size:12px}
-  #zoneBtn svg{width:16px}
+  #zoneBtn{padding:0 5px;font-size:12px}
   .adjust{font-size:12px}
   .brand{font-size:19px}
   .top{height:62px}
   #mine{padding:13px 11px;gap:6px}
 }
 @media(max-width:374px){
-  #zoneBtn svg:first-child,.mini{display:none}
+  .mini{display:none}
   .square{width:31px;height:34px}
   .brand{font-size:18px}
   h2{font-size:18px}
@@ -393,8 +396,15 @@ h1.long{font-size:clamp(35px,3.65vw,49px)}
   footer a{min-height:32px}
   .legal section p{font-size:15px}
 }
+@media(max-width:445px){
+  #zoneBtn svg:first-child{display:none}
+}
+@media(min-width:375px) and (max-width:425px){
+  .profile-bar .brand{font-size:17px;gap:4px;letter-spacing:-.9px}
+  .profile-bar .brand img{width:29px;height:29px}
+  .profile-bar .tools{gap:5px}
+}
 @media(max-width:374px){
-  #zoneBtn{padding:0 5px}
   .top{gap:5px}
   .brand{gap:4px;letter-spacing:-.9px}
   .brand img{width:29px;height:29px}
@@ -403,4 +413,8 @@ h1.long{font-size:clamp(35px,3.65vw,49px)}
   .expanded .day{padding:9px 12px}
   .legal h2{font-size:20px}
   .back{font-size:13px}
+}
+@media(max-width:359px){
+  .profile-bar{width:calc(100% - 20px)}
+  .profile-bar .brand img{display:none}
 }
