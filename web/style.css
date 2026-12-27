@@ -58,6 +58,21 @@ main{padding-top:30px}
 .kicker{display:inline-flex;align-items:center;gap:9px;padding:6px 13px;background:#ffffffb5;border:1px solid #ffffffa6;border-radius:40px;color:#23436d;font-size:13px;font-weight:630;line-height:1.35;letter-spacing:.03px}
 .kicker i,.state{width:8px;height:8px;background:#efac51;border-radius:50%;flex:none}
 .kicker i,.state.ok{background:#15be8b;box-shadow:0 0 0 3px #14bf8f1b}
+.hero-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hero-meta .waiters{gap:6px}
+.waiters strong{font-weight:770;font-variant-numeric:tabular-nums}
+.waiters>span::first-letter{text-transform:uppercase}
+@media(max-width:600px){
+  .hero-meta{justify-content:center;gap:5px}
+  .hero-meta .waiters{gap:4px}
+}
+@media(max-width:445px){
+  .waiters .right-now{display:none}
+  .hero-meta .waiters svg{width:14px;height:14px}
+}
+@media(max-width:350px){
+  .hero-meta .waiters svg{display:none}
+}
 h1{font-size:clamp(50px,5.25vw,68px);font-weight:760;line-height:1.11;letter-spacing:-.057em;margin:15px 0 9px}
 em{font-style:normal;color:#205dff}
 .when{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:550;letter-spacing:-.35px;color:#30486a}

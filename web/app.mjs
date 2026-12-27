@@ -4,6 +4,8 @@ import {forecast, parts, localTime, plus, day, HOUR, DAY, personal} from "./fore
 import {timerMarkup, drawTime} from "./timer.mjs";
 import {animateDigits} from "./transitions.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs";
+import {renderHistory, renderLikelihood} from "./insights.mjs";
+import {watchPresence} from "./presence.mjs";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -76,6 +78,7 @@ function applyFragment() {
   history.replaceState(null,"",location.pathname);
 }
 function showZone() {
+  window.dispatchEvent(new CustomEvent("radar:zone",{detail:zone}));
   $("zoneBtn").innerHTML=`${icon("globe",19)} <span class="city">${esc(city(zone))}</span><span class="utc">${offset(zone)}</span>${icon("down",15)}`;
   $("zoneBtn").title=city(zone)+" · "+offset(zone);
 }
@@ -86,6 +89,7 @@ function zoneOptions() {
     try { $("zone").add(new Option(`${city(z)} · ${offset(z)}`,z)); } catch {}
   }
   $("zone").value = zone===device ? "auto" : zone;
+  $("cityTheme").checked = $("autoTheme").checked;
 }
 function showModal(id) {
   if (id==="zoneModal") zoneOptions();
@@ -126,6 +130,16 @@ function saveDates(e) {
   render();
   toast("Личное расписание обновлено");
 }
+const audience = document.createElement("span");
+audience.className = "kicker waiters";
+audience.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 4 5v1"/></svg><span><span class="right-now">Сейчас </span>ждут</span><strong>…</strong>';
+const presenceVerb = audience.querySelector(".right-now").nextSibling;
+watchPresence(value => {
+  audience.hidden = value === false;
+  presenceVerb.data = value % 10 === 1 && value % 100 !== 11 ? "ждёт" : "ждут";
+  audience.lastElementChild.textContent = value === undefined ? "…" : value || "—";
+  audience.title = value === null ? "Счётчик временно недоступен" : "Сколько браузеров сейчас показывают прогноз, включая ваш. Число приблизительное.";
+});
 function hero(now) {
   const {next,today,waiting,latest} = model;
   const target=next && day(next.time,zone);
@@ -147,7 +161,8 @@ function hero(now) {
     else if(latest?.kind==="cancelled") { title="Планы изменились"; copy=latest.summary; }
     body=`<h1 class="long">${title}</h1><p class="copy">${esc(copy)}</p><button class="more" data-open="about">Как устроен прогноз ${icon("right",16)}</button>`;
   }
-  $("heroText").innerHTML=`<div class="kicker"><i></i>${label}</div>${body}`;
+  $("heroText").innerHTML=`<div class="hero-meta"><div class="kicker"><i></i>${label}</div></div>${body}`;
+  $("heroText").firstElementChild.append(audience);
   updateTimer(now);
 }
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -252,6 +267,7 @@ function route() {
   $("forecastPage").hidden=historyPage;
   $("historyPage").hidden=!historyPage;
   $("all").hidden=historyPage;
+  if (historyPage) renderHistory($("resetHistory"),report,zone,Date.now());
   $("nav").querySelectorAll("a").forEach(a=>{
     if (a.hash===(historyPage?"#history":"#forecast")) a.setAttribute("aria-current","page");
     else a.removeAttribute("aria-current");
@@ -269,6 +285,7 @@ function render() {
   mine(now);
   finale.sync(now,model.next,times);
   week();
+  renderLikelihood($("likelihood"),report,zone,now);
   sources(now);
   route();
 }
@@ -310,8 +327,13 @@ function tick() {
   }
   if (model.next?.time<=now || day(now,zone)!==lastDay || times.some(t=>t.time<=now)) render();
   else if (Math.floor(now/60000)!==lastMinute) {
+    const previous = lastMinute*60000;
     lastMinute=Math.floor(now/60000);
     mine(now);
+    if (Object.values(report.sources).some(src => {
+      const expiry = Date.parse(src.checked) + 3*HOUR;
+      return previous < expiry && now >= expiry;
+    })) renderLikelihood($("likelihood"),report,zone,now);
     if (report.attempted && now-Date.parse(report.attempted)>3*HOUR) sources(now);
   }
   updateTimer(now);
@@ -331,6 +353,10 @@ $("legend").innerHTML=[
 ].map(([kind,title,desc])=>`<div class="explain"><div>${pixel(kind)}</div><div><h3>${title}</h3><p>${desc}</p></div></div>`).join("");
 $("applyZone").onclick=()=>{
   const value=$("zone").value;
+  if ($("cityTheme").checked !== $("autoTheme").checked) {
+    $("autoTheme").checked = $("cityTheme").checked;
+    $("autoTheme").dispatchEvent(new Event("change"));
+  }
   zone=value==="auto"?device:value;
   save("zone",value);
   $("zoneModal").close();

@@ -1,0 +1,117 @@
+/* © 2026 Koffelov · Reset Radar · See LICENSE.md for terms. */
+/* Keep the valley and its overlays under the timer, including on narrow screens. */
+#hero .scene {
+  --x: var(--sun-x);
+  --y: var(--sun-y);
+  --light: #fff3b7;
+  --wash: linear-gradient(90deg, #ecf7ff6b, transparent 56%);
+  pointer-events: none;
+}
+[data-scene=dawn] #hero .scene {
+  --light: #ffdb90;
+  --wash:
+    linear-gradient(90deg, #fff4ea99, transparent 56%),
+    linear-gradient(#aa91e55c, #ffa8907a 25%, #ffcd8b87 43%, #ffd6982b 61%, transparent 85%);
+}
+[data-scene=sunset] #hero .scene {
+  --light: #ffcc58;
+  --wash:
+    linear-gradient(90deg, #ffefdcde, transparent 60%),
+    linear-gradient(#7545d4cb, #ff5378bd 20%, #ff9429cb 40%, #ff634959 63%, #8a4a9044);
+}
+/* Fade the tint before the robot to keep its eyes and scarf bright blue. */
+[data-scene=dawn] #hero .scene::before,
+[data-scene=sunset] #hero .scene::before,
+[data-scene=dusk] #hero .scene::before {
+  mix-blend-mode: color;
+  mask-image: linear-gradient(90deg, black 62%, #0001 76%, #0003);
+}
+[data-theme=light] #hero .scene::before {
+  background:
+    radial-gradient(circle at var(--x) var(--y), var(--light) 1%, transparent 14%),
+    var(--wash);
+}
+/* A stepped edge matches the rest of the artwork. */
+[data-theme=light] .scene::after {
+  content: "";
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%,-50%);
+  width: clamp(24px, 3.4vw, 42px);
+  aspect-ratio: 1;
+  background: linear-gradient(#fff, #fffdd3 70%, #ffed90 70% 85%, #ffe483 85%);
+  clip-path: polygon(30% 0,70% 0,70% 7%,85% 7%,85% 15%,93% 15%,93% 30%,100% 30%,
+    100% 70%,93% 70%,93% 85%,85% 85%,85% 93%,70% 93%,70% 100%,30% 100%,30% 93%,
+    15% 93%,15% 85%,7% 85%,7% 70%,0 70%,0 30%,7% 30%,7% 15%,15% 15%,15% 7%,30% 7%);
+}
+[data-scene=dusk] #hero .scene::before {
+  mix-blend-mode: screen;
+  background:
+    linear-gradient(90deg, #171643ad, transparent 64%),
+    linear-gradient(#6f448e49, #9e4f9d55 26%, #ff876274 52%, #ff97642e 70%, transparent);
+}
+[data-theme=dark] .scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 54% 8%, white 1px, #cad8ff99 2px, transparent 6px),
+    radial-gradient(circle at 64.5% 9%, white 1px, #ebddff70 2px, transparent 7px),
+    radial-gradient(circle at 45.5% 17.5%, white 1px, #cad8ff99 2px, transparent 5px),
+    radial-gradient(circle at 37% 8%, white 1px, transparent 2px),
+    radial-gradient(circle at 66% 33%, #fff8cc 1px, transparent 2px),
+    radial-gradient(circle at 88% 11%, #ffe8ad 1px, transparent 2px),
+    radial-gradient(circle at 50% 28%, #e1eeff 1px, transparent 2px);
+}
+/* Small drifting flecks of pollen in the light and fireflies after dark. */
+#hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  color: #fffde1;
+  background:
+    radial-gradient(circle at 68% 63%, currentColor 1.5px, #fff49880 2px, transparent 6px),
+    radial-gradient(circle at 58% 76%, currentColor 1px, transparent 2px),
+    radial-gradient(circle at 91% 76%, currentColor 1.5px, #fff49880 2px, transparent 6px),
+    radial-gradient(circle at 81% 90%, currentColor 1px, transparent 2px),
+    radial-gradient(circle at 95% 58%, currentColor 1px, transparent 2px),
+    radial-gradient(circle at 48% 88%, currentColor 1.5px, transparent 2px);
+}
+/* The tablet crop brings the snow-covered peaks under the text. */
+@media (min-width: 601px) and (max-width: 760px) {
+  #heroText::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, #fff8, #fffa 34%, transparent 62%);
+    pointer-events: none;
+  }
+  [data-theme=dark] #heroText::before {
+    background: linear-gradient(90deg, #08143c66, #08143c99 34%, transparent 62%);
+  }
+}
+@media (max-width: 600px) {
+  #hero .scene {
+    --x: calc(var(--sun-x) - 29%);
+    --y: calc(var(--sun-y) + 8%);
+  }
+  [data-scene] #hero .scene::before {mask-image: linear-gradient(90deg, black 45%, #0001 67%, #0003)}
+  [data-scene=dawn] #hero {background: linear-gradient(#ebdef8,#ffe3cc 58%,#ffd3ba)}
+  [data-scene=sunset] #hero {background: linear-gradient(#f2d6e5,#ffe1c1 58%,#ffb986)}
+  [data-scene=dusk] #hero {background: linear-gradient(#151536,#36204b 64%,#683d62)}
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme=dark] .scene::after {animation: twinkle 3s ease-in-out infinite alternate}
+  #hero::after {animation: drift 11s ease-in-out infinite alternate}
+  @keyframes twinkle {from {opacity: .18} to {opacity: 1}}
+  @keyframes drift {
+    0% {transform: translate(-9px,12px); opacity: .25}
+    35% {opacity: .95}
+    65% {opacity: .42}
+    100% {transform: translate(22px,-18px); opacity: .85}
+  }
+}

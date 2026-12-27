@@ -15,12 +15,16 @@
   <link rel="preload" href="assets/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
   <meta name="color-scheme" content="light dark">
-  <script src="theme.js"></script>
+  <script src="theme.js?v=2"></script>
   <link rel="preload" href="assets/jersey10-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/russoone-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="scene.css">
+  <link rel="stylesheet" href="insights.css">
+  <link rel="stylesheet" href="pet.css">
   <link rel="stylesheet" href="countdown.css">
-  <script type="module" src="app.mjs?v=7"></script>
+  <script type="module" src="app.mjs?v=8"></script>
+  <script type="module" src="pet.mjs"></script>
 </head>
 <body>
   <header>
@@ -80,11 +84,13 @@
         <div class="days" id="days"></div>
         <button id="expandWeek" aria-expanded="false" aria-controls="days"><i data-icon="calendar"></i>Все 7 дней</button>
       </section>
+      <div id="likelihood"></div>
       <section id="mine" aria-label="Личное расписание"></section>
     </div>
     <section id="historyPage" hidden>
       <h1>История сбросов</h1>
       <p>Подтверждения и анонсы за последние 90 дней. Для выполненных сбросов указано время публикации.</p>
+      <div id="resetHistory"></div>
       <div class="filters" id="filters">
         <button data-kind="all" aria-pressed="true">Все</button>
         <button data-kind="done" aria-pressed="false">Состоялись</button>
@@ -117,6 +123,8 @@
     <h2 id="zoneTitle">Часовой пояс</h2>
     <p>Даты и время на сайте будут показаны в этом поясе.</p>
     <label>Местоположение<select id="zone"></select></label>
+    <label class="pref"><input id="cityTheme" data-auto-theme type="checkbox">Менять тему по времени в городе</label>
+    <p class="fine">Светлая с 06:00, тёмная с 19:00.</p>
     <button class="primary" id="applyZone">Применить</button>
   </dialog>
   <dialog id="settings" aria-labelledby="settingTitle">
@@ -142,7 +150,15 @@
     <p>Оставьте вкладку открытой. За 10 секунд до объявленного срока или личного сброса появится большой таймер. Для приблизительных дат он не включается.</p>
     <h3>Обычные сбросы</h3>
     <p>У каждого аккаунта своё расписание. Добавьте недельный или пятичасовой сброс вручную. На компьютере с Codex можно также запустить <a href="https://github.com/Koffelov/reset-radar/blob/main/open_radar.pyw" target="_blank" rel="noopener">open_radar.pyw</a> для обновления дат.</p>
-    <label class="pref"><input id="autoTheme" type="checkbox">Использовать тему устройства</label>
+    <h3>Сколько человек ждут сброса</h3>
+    <p>Считаем браузеры с открытой на экране страницей прогноза, включая ваш. Вкладки одного профиля считаются один раз. Число приблизительное и может меняться с задержкой до минуты.</p>
+    <label class="pref"><input id="presenceEnabled" type="checkbox" checked>Участвовать в счётчике</label>
+    <p class="fine">Пока прогноз виден, браузер отправляет короткий сигнал с временным идентификатором через два публичных узла Nostr. <a href="terms.html#presenceData">Какие данные передаются</a></p>
+    <h3>Оформление</h3>
+    <label class="pref"><input id="autoTheme" data-auto-theme type="checkbox">Менять тему по времени в городе</label>
+    <p class="fine">Светлая тема с 06:00, тёмная с 19:00. Кнопка рядом с городом запоминает ручной выбор.</p>
+    <label class="pref"><input id="petEnabled" type="checkbox" checked>Показывать мини-робота</label>
+    <p class="fine">Нажмите на робота, чтобы он подпрыгнул. Потяните его и отпустите на ходу, чтобы бросить.</p>
     <p class="fine">Reset Radar не связан с OpenAI или X. Прогнозы могут быть неточными. <a href="terms.html">Условия и данные</a></p>
     <button class="primary" data-open="settings">Моё расписание</button>
   </dialog>

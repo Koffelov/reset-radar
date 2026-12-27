@@ -32,7 +32,7 @@ jobs:
       - name: Run checks
         run: |
           python -B -m unittest discover -s test
-          node --test test/forecast.test.mjs
+          node --test test/*.test.mjs
       - name: Check public timelines
         id: build
         env:
