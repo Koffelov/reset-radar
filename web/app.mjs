@@ -209,7 +209,10 @@ function details(key) {
   showModal("dayModal");
 }
 function avatar(handle) {
-  return `<span aria-hidden="true" class="avatar av-${handle}">${authors[handle][1]}</span>`;
+  const url=report.sources[handle]?.avatar;
+  const valid=typeof url==="string" && /^https:\/\/pbs\.twimg\.com\/profile_images\/[0-9]{1,20}\/[A-Za-z0-9_-]{1,64}_normal\.(?:jpg|png)$/.test(url);
+  const image=valid ? `<img alt="" width="40" height="40" referrerpolicy="no-referrer" crossorigin="anonymous" decoding="async" src="${url}" srcset="${url.replace(/_normal\./,"_bigger.")} 1.5x">` : "";
+  return `<span aria-hidden="true" class="avatar av-${handle}">${authors[handle][1]}${image}</span>`;
 }
 function feed(historyPage) {
   const entries = historyPage ? report.posts.filter(p=>active==="all" || p.events.some(e=>e.kind===active)) : report.posts.slice(0,3);
@@ -332,6 +335,13 @@ $("removeDates").onclick=()=>{
 };
 $("personal").onsubmit=saveDates;
 $("reload").onclick=()=>refresh(true);
+// On a high-density screen retry the standard thumbnail before showing initials.
+document.addEventListener("error",event=>{
+  const img=event.target;
+  if (!img.matches?.(".avatar img")) return;
+  if (img.hasAttribute("srcset") && img.currentSrc!==img.src) img.removeAttribute("srcset");
+  else img.remove();
+},true);
 document.addEventListener("click",ev=>{
   const target=ev.target;
   const btn=target.closest("button");

@@ -18,6 +18,9 @@ ITEM = f"""<item>
     <description>Quoted author: reset tomorrow.</description>
 </item>"""
 URL = "https://ruf.st/Test/rss"
+AVATAR = "https://pbs.twimg.com/profile_images/1234567890/Ab-3_efG_400x400.jpg"
+IMAGE = f"""<link>http://nitter.mizuki.st/Test</link>
+<image><link>http://nitter.mizuki.st/Test</link><url>{AVATAR}</url></image>"""
 
 
 def rss(items):
@@ -37,14 +40,47 @@ def response(code, body="", mime="application/rss+xml"):
 class FeedTests(unittest.TestCase):
     def test_extracts_only_authored_text_and_deduplicates(self):
         with patch.object(HTTPSHandler, "https_open", return_value=response(200, rss(ITEM * 2))) as read:
-            posts, source = feeds.fetch("@Test")
+            posts, source, avatar = feeds.fetch("@Test")
             self.assertEqual(source, "ruf.st")
+            self.assertIsNone(avatar)
             read.assert_called_once()
             self.assertEqual(read.call_args.args[0].full_url, URL)
             self.assertEqual(posts, [{
                 "id": POST, "author": "Test", "text": "Hello & welcome",
                 "published": "2024-01-01T00:00:00Z",
             }])
+
+    def test_uses_only_the_requested_rss_channel_for_profile_image(self):
+        for ext in (".jpg", ".png"):
+            body = rss(IMAGE.replace(".jpg", ext) + ITEM)
+            with patch.object(HTTPSHandler, "https_open", side_effect=[response(200, body)]) as read:
+                _, _, avatar = feeds.fetch("Test")
+                self.assertEqual(avatar, AVATAR.replace("_400x400.jpg", "_normal" + ext))
+                read.assert_called_once()
+                self.assertEqual(read.call_args.args[0].full_url, URL)
+
+    def test_skips_foreign_channel_and_unsafe_images(self):
+        for invalid in (
+            IMAGE.replace("/Test", "/Other", 1),
+            IMAGE.replace("<image><link>http://nitter.mizuki.st/Test", "<image><link>http://ruf.st/Other"),
+            IMAGE.replace("https://pbs.", "http://pbs."),
+            IMAGE.replace("twimg.com/", "twimg.com.evil.invalid/"),
+            IMAGE.replace("1234567890", "invalid"),
+            IMAGE.replace("Ab-3", "../"),
+            IMAGE.replace("400x400", "normal"),
+            IMAGE.replace(".jpg", ".svg"),
+            IMAGE.replace(".jpg", ".jpg?track=true"),
+        ):
+            with self.subTest(image=invalid), patch.object(feeds, "_read", return_value=rss(invalid + ITEM)):
+                posts, _, avatar = feeds.fetch("Test")
+                self.assertEqual(len(posts), 1)
+                self.assertIsNone(avatar)
+
+    def test_rejects_mixed_channels(self):
+        mixed = rss(ITEM + "</channel><channel>" + IMAGE)
+        with patch.object(feeds, "_read", return_value=mixed):
+            with self.assertRaises(RuntimeError):
+                feeds.fetch("Test")
 
     def test_discards_unreliable_items(self):
         items = [

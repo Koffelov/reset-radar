@@ -118,7 +118,9 @@ article,.empty{padding:22px 24px}
 .posted{margin-left:auto}
 .by b,#sources b{color:var(--ink);font-weight:650;font-size:16px;letter-spacing:-.35px}
 .avatar{position:relative;flex-shrink:0;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;overflow:hidden;color:var(--accent);background:var(--soft);font-weight:720}
-.avatar{border-radius:13px;font-size:16px;box-shadow:inset 0 0 0 1px #101e3712}
+.avatar{font-size:16px;box-shadow:inset 0 0 0 1px #101e3712}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:inherit;border-radius:50%}
+.avatar:after{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid #8092ad30;pointer-events:none}
 .av-thsottiaux{background:#ffead3;color:#aa4b20}
 .av-OpenAIDevs{font-size:14px;color:#097450;background:#d1f6e8}
 [data-theme=dark] .av-thsottiaux{background:#513431;color:#ffd198}

@@ -14,6 +14,29 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 _RSS = "ruf.st"  # nitter.mizuki.st redirects here, but keeps its original feed links.
 _LIMIT = 2 * 1024 * 1024
+_AVATAR = re.compile(
+    r"(https://pbs\.twimg\.com/profile_images/[0-9]{1,20}/[A-Za-z0-9_-]{1,64}_)"
+    r"(400x400|normal)(\.(?:jpg|png))"
+)
+
+
+def avatar_url(value, *, from_rss=False) -> str | None:
+    """Validate RSS or stored URLs, always returning the small display variant."""
+    match = _AVATAR.fullmatch(value) if isinstance(value, str) else None
+    if not match or match[2] != ("400x400" if from_rss else "normal"):
+        return None
+    return f"{match[1]}normal{match[3]}"
+
+
+def _channel_avatar(channel: ET.Element, handle: str) -> str | None:
+    profiles = {f"{scheme}://{host}/{handle.lower()}"
+                for scheme in ("https", "http") for host in (_RSS, "nitter.mizuki.st")}
+    if len(channel.findall("image")) != 1:
+        return None
+    for path in ("link", "image/link"):
+        if channel.findtext(path, "").strip().lower() not in profiles:
+            return None
+    return avatar_url(channel.findtext("image/url"), from_rss=True)
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -49,13 +72,18 @@ def _post(handle: str, post_id: str, text: str, seconds: int) -> dict | None:
     }
 
 
-def _rss(page: str, handle: str):
+def _channel(page: str) -> ET.Element:
     if "<!DOCTYPE" in page or "<!ENTITY" in page:
         raise ValueError("unexpected XML declarations")
     root = ET.fromstring(page)
-    if root.tag != "rss":
+    channels = root.findall("channel")
+    if root.tag != "rss" or len(channels) != 1:
         raise ValueError("unexpected document type")
-    for item in root.findall("channel/item"):
+    return channels[0]
+
+
+def _rss(channel: ET.Element, handle: str):
+    for item in channel.findall("item"):
         author = item.findtext("{http://purl.org/dc/elements/1.1/}creator", "").strip()
         if author.lower() != "@" + handle.lower():
             continue
@@ -79,15 +107,15 @@ def _rss(page: str, handle: str):
         yield _post(handle, post_id, text, seconds)
 
 
-def fetch(handle: str) -> tuple[list[dict], str]:
-    """Return original posts newest first and the domain that supplied them."""
+def fetch(handle: str) -> tuple[list[dict], str, str | None]:
+    """Return original posts newest first, feed domain and optional profile image URL."""
     handle = handle.removeprefix("@")
     if not re.fullmatch(r"[A-Za-z0-9_]{1,15}", handle):
         raise ValueError("invalid X handle")
     # On failure the updater preserves history until the next scheduled check.
     try:
-        page = _read(f"https://{_RSS}/{handle}/rss")
-        posts = {p["id"]: p for p in _rss(page, handle) if p}
+        channel = _channel(_read(f"https://{_RSS}/{handle}/rss"))
+        posts = {p["id"]: p for p in _rss(channel, handle) if p}
     except HTTPError as error:
         error.close()
         raise RuntimeError(f"@{handle}: {_RSS} (HTTP {error.code})") from error
@@ -95,4 +123,5 @@ def fetch(handle: str) -> tuple[list[dict], str]:
         raise RuntimeError(f"@{handle}: {_RSS} ({type(error).__name__})") from error
     if not posts:
         raise RuntimeError(f"@{handle}: {_RSS} (empty)")
-    return sorted(posts.values(), key=lambda p: p["published"], reverse=True), _RSS
+    ordered = sorted(posts.values(), key=lambda p: p["published"], reverse=True)
+    return ordered, _RSS, _channel_avatar(channel, handle)

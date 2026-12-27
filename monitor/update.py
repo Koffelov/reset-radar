@@ -9,7 +9,7 @@ from pathlib import Path
 import time
 from urllib.request import urlopen
 
-from monitor.feeds import fetch
+from monitor.feeds import avatar_url, fetch
 from monitor.rules import analyze
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / "web/data.json"
@@ -52,8 +52,10 @@ def refresh(before, now, fetcher=fetch):
         for handle, job in jobs.items():
             last = before["sources"].get(handle, {})
             sources[handle] = {**last, "ok": False}
+            if not avatar_url(last.get("avatar")):
+                sources[handle].pop("avatar", None)
             try:
-                posts, domain = job.result()
+                posts, domain, avatar = job.result()
             except RuntimeError as err:
                 print(f"::warning::{err}")
                 continue
@@ -62,7 +64,9 @@ def refresh(before, now, fetcher=fetch):
             if latest < last.get("latest", ""):
                 print(f"::warning::@{handle} returned an older feed. Preserving previous status.")
             else:
-                sources[handle] = {"ok": True, "checked": stamp, "latest": latest, "via": domain}
+                sources[handle].update(ok=True, checked=stamp, latest=latest, via=domain)
+                if avatar_url(avatar):
+                    sources[handle]["avatar"] = avatar
             for post in posts:
                 if (post["published"] < cutoff or post["author"] != handle
                         or post["id"] in EXCLUDED_IDS):

@@ -12,6 +12,7 @@ from monitor import update
 NOW = datetime(2026, 12, 27, 2, 39, tzinfo=UTC)
 TIBO = "thsottiaux"
 LATEST = "2026-12-27T01:21:52Z"
+AVATAR = "https://pbs.twimg.com/profile_images/1234567890/Ab-3_efG_normal.jpg"
 BASE = {
     "schema": 1,
     "attempted": LATEST,
@@ -40,7 +41,7 @@ class RefreshTests(unittest.TestCase):
     @patch.object(update, "EXCLUDED_IDS", frozenset({"1"}))
     def test_removed_item_does_not_return_from_feed_or_backup(self):
         def reappear(handle):
-            return [post(handle, "1", "Codex reset landed.")], "feed"
+            return [post(handle, "1", "Codex reset landed.")], "feed", None
         self.assertEqual(refresh(outage)["posts"], [])
         self.assertEqual(refresh(reappear)["posts"], [])
 
@@ -61,7 +62,7 @@ class RefreshTests(unittest.TestCase):
                 post(handle, "2", "Codex reset tomorrow at 4pm PST.", "2026-12-27T02:15:00Z"),
                 post(handle, "3", "Unrelated content", "2026-12-27T02:10:00Z"),
                 post(TIBO, "4", "Reset landed."),
-            ], "mirror"
+            ], "mirror", None
 
         report = refresh(fetch)
         self.assertEqual(refresh(fetch, report), report)
@@ -78,11 +79,30 @@ class RefreshTests(unittest.TestCase):
         def fetch(handle):
             if handle != TIBO:
                 return outage(handle)
-            return [post(TIBO, "5", "Hello", "2026-12-26T17:00:00Z")], "stale"
+            return [post(TIBO, "5", "Hello", "2026-12-26T17:00:00Z")], "stale", None
 
         report = refresh(fetch)
         self.assertEqual(report["sources"][TIBO], {**BASE["sources"][TIBO], "ok": False})
         self.assertEqual(report["posts"], BASE["posts"])
+
+    def test_only_valid_avatars_from_current_reports_replace_previous_value(self):
+        def profile(avatar, published=LATEST):
+            def fetch(handle):
+                if handle != TIBO:
+                    return outage(handle)
+                return [post(TIBO, "6", "Hello", published)], "ruf.st", avatar
+            return fetch
+
+        report = refresh(profile(AVATAR))
+        self.assertEqual(report["sources"][TIBO]["avatar"], AVATAR)
+        self.assertNotIn("avatar", report["sources"]["OpenAI"])
+        newer = AVATAR.replace("Ab-3", "xyz")
+        for attempt in [outage, profile(None), profile("https://other.invalid/test.jpg"),
+                        profile(newer, "2026-12-26T17:00:00Z")]:
+            self.assertEqual(refresh(attempt, report)["sources"][TIBO]["avatar"], AVATAR)
+        self.assertEqual(refresh(profile(newer), report)["sources"][TIBO]["avatar"], newer)
+        report["sources"][TIBO]["avatar"] = "https://other.invalid/fake.jpg"
+        self.assertNotIn("avatar", refresh(outage, report)["sources"][TIBO])
 
     def test_removes_expired_history_from_snapshot_and_feed(self):
         cutoff = NOW - timedelta(days=update.ROLLING_DAYS)
@@ -95,7 +115,7 @@ class RefreshTests(unittest.TestCase):
         def fetch(handle):
             if handle != "OpenAIDevs":
                 return outage(handle)
-            return [post(handle, "8", "Codex reset landed.", old)], "archive"
+            return [post(handle, "8", "Codex reset landed.", old)], "archive", None
 
         self.assertEqual([p["id"] for p in refresh(fetch, base)["posts"]], ["6"])
 
