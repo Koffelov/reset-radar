@@ -82,12 +82,34 @@ def refresh(before, now, fetcher=fetch):
     }
 
 
+def refresh_due(report, now):
+    """Skip a redundant schedule slot only if all three checks are recent."""
+    for handle in HANDLES:
+        source = report["sources"].get(handle)
+        if not isinstance(source, dict) or source.get("ok") is not True:
+            return True
+        try:
+            age = now - datetime.fromisoformat(source["checked"])
+        except (KeyError, ValueError, TypeError):
+            return True
+        if not timedelta(0) <= age < timedelta(minutes=50):
+            return True
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--resume", action="store_true", help="Merge the last public report")
+    parser.add_argument("--if-due", action="store_true", help="Skip a fresh, healthy public report")
     args = parser.parse_args()
+    if args.if_due and not args.resume:
+        parser.error("--if-due requires --resume")
     base = previous() if args.resume else json.loads(SNAPSHOT.read_text(encoding="utf-8"))
-    report = refresh(base, datetime.now(UTC))
+    now = datetime.now(UTC)
+    if args.if_due and not refresh_due(base, now):
+        print("All public sources were checked recently; no deployment needed.")
+        return
+    report = refresh(base, now)
     SNAPSHOT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
                         encoding="utf-8", newline="\n")
     print(f"{len(report['posts'])} relevant posts, {sum(x['ok'] for x in report['sources'].values())} sources available")

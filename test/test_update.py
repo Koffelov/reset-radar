@@ -38,6 +38,29 @@ def outage(handle):
 
 
 class RefreshTests(unittest.TestCase):
+    def test_schedule_skips_only_recent_successful_checks(self):
+        sources = {h: {"ok": True, "checked": update.iso(NOW)} for h in update.HANDLES}
+        report = {"sources": sources}
+        self.assertFalse(update.refresh_due(report, NOW + timedelta(minutes=49)))
+        self.assertTrue(update.refresh_due(report, NOW + timedelta(minutes=50)))
+        self.assertTrue(update.refresh_due(report, NOW - timedelta(seconds=1)))
+        for invalid in [None, {}, {"ok": False, "checked": update.iso(NOW)},
+                        {"ok": True, "checked": "bad date"}, {"ok": True, "checked": LATEST}]:
+            with self.subTest(source=invalid):
+                sources[TIBO] = invalid
+                self.assertTrue(update.refresh_due(report, NOW))
+
+    @patch.object(update, "SNAPSHOT")
+    @patch.object(update, "refresh")
+    @patch.object(update, "previous")
+    def test_skipped_schedule_never_writes_or_fetches_feeds(self, previous, fetch, snapshot):
+        stamp = update.iso(datetime.now(UTC))
+        previous.return_value = {"sources": {h: {"ok": True, "checked": stamp} for h in update.HANDLES}}
+        with patch("sys.argv", ["update", "--resume", "--if-due"]), redirect_stdout(io.StringIO()):
+            update.main()
+        fetch.assert_not_called()
+        snapshot.write_text.assert_not_called()
+
     @patch.object(update, "EXCLUDED_IDS", frozenset({"1"}))
     def test_removed_item_does_not_return_from_feed_or_backup(self):
         def reappear(handle):

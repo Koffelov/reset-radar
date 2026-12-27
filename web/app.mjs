@@ -237,12 +237,12 @@ function sources(now) {
     return `<a href="https://x.com/${handle}" target="_blank" rel="noopener" title="${esc(desc)}">
       ${avatar(handle)}<div><b>${authors[handle][0]}</b><span>@${handle}</span></div>
       <i class="state ${ok?"ok":""}" aria-label="${ok?"Доступен":"Задержка"}"></i>${icon("arrow",16)}</a>`;
-  }).join("") + '<p>Проверка постов каждый час</p>';
+  }).join("") + '<p>Проверяем посты примерно раз в час</p>';
   const last = Date.parse(report.attempted);
   const stale=list.filter(handle=>!report.sources[handle]?.ok);
   $("checked").textContent=last ? "Проверено "+(day(last,zone)===day(now,zone)?"в "+clock(last):stamp(last)) : "Обновить";
   const issue=!last ? "Сводка недоступна. Попробуйте обновить данные." :
-    now-last>3*HOUR ? "Обновление задерживается. Показаны данные последней проверки." :
+    now-last>3*HOUR ? `Последняя проверка — ${stamp(last)}. Новая сводка задерживается. Через минуту проверим снова.` :
     stale.length ? "Не удалось обновить "+stale.map(h=>"@"+h).join(", ")+". Сохранены предыдущие данные." : "";
   $("warning").textContent=issue;
   $("warning").hidden=!issue;
@@ -302,7 +302,8 @@ function tick() {
     history.replaceState(null,"",location.pathname);
     finale.preview();
   }
-  if (now-lastCheck>5*60000) refresh();
+  const delayed=report.attempted && now-Date.parse(report.attempted)>3*HOUR;
+  if (now-lastCheck>(delayed ? 1 : 5)*60000) refresh();
   if(!model) {
     finale.sync(now,null,personal(settings,now));
     return;

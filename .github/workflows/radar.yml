@@ -3,7 +3,8 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 * * * *'
+    # Retry missed slots; only refresh healthy feeds about once an hour.
+    - cron: '17,37,57 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -41,7 +42,14 @@ jobs:
           if [[ "$EVENT" != push ]] || curl -fsI https://koffelov.github.io/reset-radar/data.json > /dev/null; then
             args+=(--resume)
           fi
+          if [[ "$EVENT" == schedule ]]; then
+            args+=(--if-due)
+          fi
           python -B -m monitor.update "${args[@]}"
+          if [[ "$EVENT" == schedule ]] && git diff --quiet -- web/data.json; then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           test -s web/index.html
           echo 'ready=true' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
@@ -50,7 +58,7 @@ jobs:
           path: web
           retention-days: 1
       - name: Save a recovery copy on new posts or after a week
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' && steps.build.outputs.ready == 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
