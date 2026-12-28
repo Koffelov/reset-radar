@@ -56,10 +56,10 @@ function arc(from,to) {
 }
 
 function scale() {
-  const ticks=Array.from({length:51},(_,i)=>{
-    const main=i%10===0 || i===25;
-    const length=main ? 14 : i%5===0 ? 9 : 5;
-    return `<path d="M160 26v${length}" stroke-width="${main?2.8:i%5===0?2:1.35}" transform="rotate(${angle(i*2)} 160 160)"/>`;
+  const ticks=Array.from({length:41},(_,i)=>{
+    const main=i%10===0;
+    const length=main ? 14 : i%2===0 ? 9 : 6;
+    return `<path d="M160 26v${length}" stroke-width="${main?4:i%2===0?2.9:2}" transform="rotate(${angle(i*2.5)} 160 160)"/>`;
   });
   return `<svg class="dial" viewBox="0 0 320 320" aria-hidden="true">
     <defs>
@@ -85,9 +85,9 @@ function scale() {
         <stop stop-color="#fff1bc"/><stop offset=".4" stop-color="#eabf77"/>
         <stop offset=".77" stop-color="#d29440"/><stop offset="1" stop-color="#945319"/>
       </radialGradient>
-      <pattern id="bands" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(42)">
-        <rect width="7" height="7" fill="var(--band)"/>
-        <rect width="3" height="7" fill="var(--stripe)"/>
+      <pattern id="bands" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(42)">
+        <rect width="10" height="10" fill="var(--band)"/>
+        <rect width="4" height="10" fill="var(--stripe)"/>
       </pattern>
       <linearGradient id="glass" x2="0" y2="100%">
         <stop stop-color="white" stop-opacity=".85"/><stop offset="1" stop-color="white" stop-opacity="0"/>
@@ -107,21 +107,19 @@ function scale() {
       </g>
     </g>
     <g class="dial-type" text-anchor="middle">
-      <text class="dial-value" x="160" y="225">—</text>
-      <text class="dial-caption" x="160" y="248">Сброс за 24 ч</text>
+      <text class="dial-value" x="160" y="239">—</text>
       <g class="legends">
-        <text class="half" x="160" y="79">50%</text>
-        <text x="104" y="272">0%</text><text x="216" y="272">100%</text>
+        <text class="half" x="160" y="89">50</text>
+        <text x="104" y="271">0</text><text x="211" y="271">100</text>
       </g>
-      <g class="bounds"><text/><text/></g>
     </g>
     <g class="mechanism">
       <g class="needle">
         <g class="dial-tap">
-          <path d="M160 42 165 178a5 5 0 1 1-10 0Z" fill="var(--hand)"/>
+          <path d="M160 42 166 177a6 6 0 1 1-12 0Z" fill="var(--hand)"/>
         </g>
       </g>
-      <circle cx="160" cy="160" r="12" fill="url(#cap)" stroke="#87541e"/>
+      <circle cx="160" cy="160" r="14" fill="url(#cap)" stroke="#87541e"/>
       <circle cx="160" cy="160" r="3.3" fill="#88501e" stroke="#ffdfa1" stroke-width=".8"/>
     </g>
     <path class="glint" fill="url(#glass)" d="M36 139Q50 44 154 29Q85 51 36 139Z"/>
@@ -129,10 +127,9 @@ function scale() {
 }
 
 export function mountGauge(button) {
-  button.innerHTML=scale()+'<span class="dial-label"><i class="dial-reload" aria-hidden="true">'+
-    icon("refresh",15)+'</i>Обновить</span>';
+  button.innerHTML='<span class="dial-label">Шанс за 24 ч<i class="dial-reload" aria-hidden="true">'+
+    icon("refresh",14)+'</i></span>'+scale();
   const value=button.querySelector(".dial-value");
-  const bounds=button.querySelectorAll(".bounds text");
   const strokes=button.querySelectorAll(".band path");
   const signal=button.querySelector(".signal");
   return ({percent,range,reason},stale)=>{
@@ -147,22 +144,9 @@ export function mountGauge(button) {
     button.classList.toggle("stale",stale);
     button.style.setProperty("--angle",angle(percent ?? 0)+"deg");
     value.textContent=label;
-    // At twelve o'clock, leave room for the pointer or a range label.
     button.querySelector(".half").style.visibility=
-      [percent,...(range ?? [])].some(v=>Math.abs(v-50)<11) ? "hidden" : "visible";
+      Math.abs(percent-50)<10 ? "hidden" : "visible";
     signal.setAttribute("d",empty || range ? "" : arc(0,percent));
     for (const stroke of strokes) stroke.setAttribute("d",range ? arc(...range) : "");
-    bounds.forEach((text,i)=>{
-      if (!range || range[i]===0 || range[i]===100) { text.textContent=""; return; }
-      // Keep the text clear of the needle and central reading at either end.
-      // Only move the captions. The arc always spans the actual range.
-      const position=i===0 ? Math.max(3,Math.min(percent-6.5,range[i]))
-                           : Math.min(97,Math.max(percent+6.5,range[i]));
-      const [x,y]=point(position,position>94 || position<6 ? 88 : 84);
-      text.style.fontSize=position>94 ? "15px" : "";
-      text.setAttribute("x",x);
-      text.setAttribute("y",y+5);
-      text.textContent=range[i]+"%";
-    });
   };
 }

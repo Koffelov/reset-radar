@@ -5,7 +5,7 @@ import {timerMarkup, weekMarkup, drawTime} from "./timer.mjs?v=2";
 import {animateDigits} from "./transitions.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs?v=2";
 import {renderHistory} from "./insights.mjs?v=3";
-import {estimate24, mountGauge} from "./gauge.mjs?v=2";
+import {estimate24, mountGauge} from "./gauge.mjs?v=3";
 import {watchPresence} from "./presence.mjs?v=2";
 import {createRecap} from "./recap.mjs?v=2";
 import {renderRecap} from "./recap-view.mjs?v=2";
@@ -428,10 +428,10 @@ window.addEventListener("storage", event => {
 });
 window.addEventListener("pageshow",event => { if (event.persisted) syncSettings(); });
 $("expandWeek").onclick=()=>{
-  const expanded=$("days").classList.toggle("expanded");
+  const expanded=$("forecastRow").classList.toggle("expanded");
   $("expandWeek").setAttribute("aria-expanded",expanded);
   $("expandWeek").innerHTML=icon(expanded?"close":"calendar",16)+(expanded?"Свернуть":"Все 7 дней");
-  if (!expanded) $("days").scrollLeft=0;
+  if (!expanded) $("forecastRow").scrollLeft=0;
 };
 showZone();
 if (location.hash==="#recap") route();

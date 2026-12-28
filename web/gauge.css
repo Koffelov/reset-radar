@@ -1,96 +1,75 @@
 /* © 2026 Koffelov · Reset Radar · See LICENSE.md for terms. */
-#hero{container-type:inline-size}
-#heroText{
-  display:grid;grid-template-columns:46% 24%;column-gap:1%;align-items:center;
-  padding:18px 0;
+#days{display:contents}
+@media(min-width:761px){
+  .days{grid-template-columns:1.28fr repeat(7,minmax(0,1fr))}
 }
-.hero-copy{padding-left:4cqw;min-width:0}
-#heroIntro h1{max-width:none;font-size:4.45cqw}
-#heroIntro h1.long{font-size:4cqw}
-#heroIntro .copy{max-width:100%}
-#timerSlot #count{gap:1cqw;margin-top:2.4cqw;--digit-size:5.9cqw}
-#timerSlot .tile{min-width:7.9cqw;padding-inline:.5cqw}
 #gauge{
   --face:#fff;--face-mid:#f8fbff;--face-edge:#dee8f6;--track:#dbe6f5;
   --hand:#102448;--muted:#354660;--band:#b6d2ff;--stripe:#5c92ee;--bounds:#2059ae;
-  --angle:-135deg;
-  position:relative;display:flex;flex-direction:column;justify-content:center;gap:8px;
-  color:#11284b;border-radius:50% 50% 25% 25%;touch-action:manipulation;
+  --angle:-135deg;--size:114px;
+  position:relative;display:flex;flex-direction:column;justify-content:center;gap:7px;
+  min-width:0;padding:12px 4px;color:#11284b;touch-action:manipulation;
+  border-radius:18px;border:1px solid #d6e3fc;box-shadow:var(--shadow);
+  background:linear-gradient(155deg,#f3f8ff,#e2edff);
 }
 [data-theme=dark] #gauge{
   --face:#233c67;--face-mid:#182e51;--face-edge:#0c1c37;--track:#304974;
   --hand:#ffda83;--muted:#c0d0e9;--band:#3365b1;--stripe:#74acfa;--bounds:#a7cdff;
-  color:#f1f5ff;
+  color:#f1f5ff;background:linear-gradient(155deg,#233458,#172748);border-color:#344d78;
 }
 .dial{
-  display:block;width:100%;height:auto;aspect-ratio:1;
-  filter:drop-shadow(0 3px 2px #0f244935) drop-shadow(0 8px 11px #14356224);
+  display:block;width:var(--size);height:auto;aspect-ratio:1;
+  filter:drop-shadow(0 2px 1px #0f244922) drop-shadow(0 3px 5px #14356218);
   transition:transform .23s;
 }
-.dial-type{font:600 16px Onest,sans-serif;fill:var(--muted)}
-.dial-value{font:700 54px "Times New Roman","Liberation Serif",serif;font-variant-numeric:lining-nums;letter-spacing:-.035em;fill:currentColor}
-.dial-caption{font-size:17px}
-.bounds{font-size:17px;fill:var(--bounds);font-weight:750}
+.dial-type{font:670 27px Onest,sans-serif;fill:var(--muted);font-variant-numeric:tabular-nums}
+.dial-value{font:400 61px Russo,Onest,sans-serif;letter-spacing:-.04em;fill:currentColor}
 .dial .needle,.dial-tap{transform-origin:160px 160px}
 .dial .needle{transform:rotate(var(--angle));transition:transform .9s cubic-bezier(.2,.8,.2,1.12)}
 .no-reading .mechanism{visibility:hidden}
 .glint{opacity:.58}
 [data-theme=dark] .glint{opacity:.18}
 .dial-label{
-  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:29px;
-  padding:4px 12px;border-radius:30px;background:#f9fcffdf;color:#1e426e;
-  font:650 13px/1.3 Onest,sans-serif;box-shadow:0 2px 6px #00204e15;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  font:700 15px/1.3 Onest,sans-serif;letter-spacing:-.025em;white-space:nowrap;
 }
-[data-theme=dark] .dial-label{color:#e2ecff;background:#0e214bec;box-shadow:inset 0 0 0 1px #abcfff52}
 .dial-reload{color:var(--accent)}
 .stale .dial-reload{color:var(--gold)}
 #gauge[aria-busy=true]{cursor:progress}
 #gauge[aria-busy=true] .dial-reload svg{animation:rotate .85s linear infinite}
 @media(hover:hover){
+  #gauge:hover{border-color:var(--accent)}
   #gauge:hover .dial{transform:translateY(-2px)}
-  #gauge:hover .dial-label{box-shadow:0 0 0 1px var(--accent)}
 }
-#gauge:active .dial{transform:scale(.985)}
-@media(max-width:1000px){
-  #heroText{grid-template-columns:45% 25%}
-  #heroIntro h1{font-size:4.32cqw}
-  #timerSlot #count{gap:.9cqw;font-size:12px}
-  #timerSlot .tile{min-width:7.9cqw;border-radius:14px}
-  #timerSlot .colon::before,#timerSlot .colon::after{width:4px;height:4px}
-  .dial-type,.dial-caption{font-size:18px}
-  .bounds{font-size:18px}
-  .dial-label{font-size:12px}
+#gauge:active .dial{transform:scale(.97)}
+@media(max-width:1050px){
+  #gauge{--size:108px}
+  .dial-label{font-size:14px;gap:5px}
 }
-@media(min-width:701px) and (max-width:820px){
-  #heroText{grid-template-columns:45% 25%;column-gap:.7%}
-  #heroIntro h1{font-size:4.32cqw}
-  #heroIntro .kicker{font-size:11px;padding:5px 8px;gap:5px}
-  .hero-meta .right-now{display:none}
-  #timerSlot #count{gap:.72cqw;--digit-size:5.95cqw;font-size:11px}
-  #timerSlot .tile{padding-inline:3px}
-  #timerSlot .colon{height:16px}
+@media(min-width:761px) and (max-width:970px){
+  .days{gap:7px}
+  .day strong{font-size:clamp(11px,1.3vw,12px);letter-spacing:-.25px}
 }
-@media(max-width:700px){
-  #hero{align-items:flex-start;aspect-ratio:auto;background:linear-gradient(#c0e8ff,#d6efff);text-align:center}
-  [data-theme=dark] #hero{background:linear-gradient(#0b1744,#061138 54%)}
-  #hero .scene,[data-theme=dark] #hero .scene{
-    inset:auto 0 0;height:clamp(155px,53cqw,285px);background-size:auto 100%;
-    background-position:79% bottom;mask-image:linear-gradient(transparent,#000 22%);
-  }
-  #heroText{display:flex;flex-direction:column;padding:17px 10px 18px;gap:18px}
-  .hero-copy{width:100%;padding:0}
-  #heroIntro h1{font-size:clamp(27px,9cqw,45px)}
-  #heroIntro h1.long{font-size:clamp(27px,8cqw,38px)}
-  #heroIntro .copy{max-width:380px;margin:auto}
-  .hero-meta,.when,#timerSlot #count{justify-content:center}
-  #timerSlot #count{margin-top:13px;font-size:11px;gap:clamp(4px,1.5cqw,8px);--digit-size:clamp(39px,12.5cqw,56px)}
-  #timerSlot .tile{width:clamp(53px,19.5cqw,82px);min-width:0;padding-inline:2px}
-  #timerSlot .more{margin-top:14px}
-  #gauge{align-self:flex-start;width:min(56cqw,275px);margin-left:max(0px,calc(4cqw - 13px));gap:7px}
+@media(min-width:761px) and (max-width:1200px){
+  .day .localmark{top:3px;right:4px}
+  .localmark svg{width:12px;height:12px}
 }
-@media(max-width:390px){
-  .bounds,.dial-type,.dial-caption{font-size:19px}
-  .dial-label{min-height:25px;padding:3px 10px;font-size:11px}
+@media(max-width:880px){
+  #gauge{--size:93px;border-radius:14px;padding-block:9px;gap:6px}
+  .dial-label{font-size:12px;gap:3px}
+  .dial-reload svg{width:13px;height:13px}
+  .dial-type{font-size:30px}
+}
+@media(max-width:760px){
+  #gauge{--size:96px;flex:0 0 max(107px,23%);scroll-snap-align:start}
+  #gauge:focus-visible{outline-offset:-3px}
+  .days.expanded #gauge{--size:80px;flex-direction:row-reverse;gap:18px;padding:8px 15px}
+  .days.expanded .dial-label{font-size:15px;gap:8px}
+}
+@media(min-width:601px) and (max-width:700px){
+  #count.weekly{gap:6px;--digit-size:51px}
+  #count.weekly .tile{min-width:68px}
+  #hero .scene{background-position:72% center}
 }
 @media(prefers-reduced-motion:reduce){
   #gauge:hover .dial,#gauge:active .dial{transform:none}
