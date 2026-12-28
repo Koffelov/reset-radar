@@ -53,8 +53,23 @@ test("the history estimate groups duplicate reports and stays stable on refresh"
     post(now-DAY,"done"),post(now+HOUR,"done")];
   const estimate=result(posts);
   assert.equal(estimate.percent,30);
+  assert.deepEqual(estimate.range,[16,44]);
   assert.deepEqual(result([...posts].reverse(),{zone:"Asia/Vladivostok"}),estimate);
   assert.equal(result([],{}).percent,null);
   assert.equal(result([post(now-6*DAY,"done")]).percent,null);
   assert.equal(result([post(now-90*DAY,"done"),post(now-29*DAY,"done")]).percent,5);
+});
+
+test("the dial shows a model range only for estimates from recorded intervals",()=>{
+  assert.equal(result([]).range,undefined);
+  assert.equal(result([announcement(now+HOUR)]).range,undefined);
+  assert.equal(result([post(now-HOUR,"hint",{at:iso(now+HOUR)})]).range,undefined);
+  for (let n=7;n<=28;n++) {
+    const observed=[post(now-n*DAY,"quota")];
+    for (let count=0;count<=n;count++) {
+      const {percent,range:[lo,hi]}=result(observed);
+      assert.ok(0<=lo && lo<=percent && percent<=hi && hi<=100);
+      observed.push(post(now-count*DAY-HOUR,"done"));
+    }
+  }
 });

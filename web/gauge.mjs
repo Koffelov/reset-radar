@@ -36,41 +36,133 @@ export function estimate24({signals,next}, sources, now) {
     if (e.kind==="done" && age>=0 && age<span*DAY) hits.add(Math.floor(age/DAY));
   }
   // Laplace smoothing avoids certainty from a short run of days. Round to 5 pp.
-  const percent=5*Math.round(20*(hits.size+1)/(span+2));
-  return {percent,reason:`Сбросы отмечены в ${hits.size} из последних ${span} суток`};
+  const mean=(hits.size+1)/(span+2);
+  const percent=5*Math.round(20*mean);
+  // One standard deviation of the same Beta(k+1, n-k+1) model. This
+  // illustrates sampling uncertainty, not the accuracy of the public feed.
+  const sd=Math.sqrt(mean*(1-mean)/(span+3));
+  const range=[mean-sd,mean+sd].map(p=>Math.round(100*p));
+  return {percent,range,reason:`Сбросы отмечены в ${hits.size} из последних ${span} суток`};
+}
+
+// Coordinates use a 270° sweep centred on twelve o'clock.
+const angle=p=>-135+2.7*p;
+function point(p,r) {
+  const rad=angle(p)*Math.PI/180;
+  return [160+r*Math.sin(rad),160-r*Math.cos(rad)];
+}
+function arc(from,to) {
+  return `M${point(from,110)} A110 110 0 ${to-from>200/3 ? 1 : 0} 1 ${point(to,110)}`;
 }
 
 function scale() {
-  const ticks=Array.from({length:25},(_,i)=>{
-    const angle=-105+i*210/24;
-    const big=i%6===0;
-    const color=i<9 ? "blue" : i<17 ? "cyan" : "mint";
-    return `<path class="${color}" d="M62 4v${big ? 11 : 8}" transform="rotate(${angle} 62 43)"/>`;
+  const ticks=Array.from({length:51},(_,i)=>{
+    const main=i%10===0 || i===25;
+    const length=main ? 14 : i%5===0 ? 9 : 5;
+    return `<path d="M160 26v${length}" stroke-width="${main?2.8:i%5===0?2:1.35}" transform="rotate(${angle(i*2)} 160 160)"/>`;
   });
-  return `<svg class="dial" viewBox="0 0 124 72" aria-hidden="true">
-    <g class="scale">${ticks.join("")}</g>
-    <g class="needle"><path d="M60 43 61.2 17 62 14 62.8 17 64 43Z"/></g>
-    <circle class="hub" cx="62" cy="43" r="4.3"/><circle class="pin" cx="62" cy="43" r="1.7"/>
-    <text x="62" y="69" text-anchor="middle">—</text>
+  return `<svg class="dial" viewBox="0 0 320 320" aria-hidden="true">
+    <defs>
+      <linearGradient id="brass" x2="78%" y2="100%">
+        <stop stop-color="#ffedbd"/><stop offset=".23" stop-color="#e6ba71"/>
+        <stop offset=".5" stop-color="#ba8139"/><stop offset=".7" stop-color="#ffe4a3"/>
+        <stop offset="1" stop-color="#9f6323"/>
+      </linearGradient>
+      <linearGradient id="bezel" x2="60%" y2="96%">
+        <stop stop-color="#c88a37"/><stop offset=".32" stop-color="#ffe3a2"/>
+        <stop offset=".61" stop-color="#d19b49"/><stop offset=".92" stop-color="#ad722e"/>
+        <stop offset="1" stop-color="#cf9139"/>
+      </linearGradient>
+      <linearGradient id="lip" x2="34%" y2="100%">
+        <stop stop-color="#754317"/><stop offset=".35" stop-color="#b77c33"/>
+        <stop offset=".8" stop-color="#f8d894"/><stop offset="1" stop-color="#fff0ba"/>
+      </linearGradient>
+      <radialGradient id="enamel" cx="47%" cy="36%" r="65%">
+        <stop stop-color="var(--face)"/><stop offset=".73" stop-color="var(--face-mid)"/>
+        <stop offset="1" stop-color="var(--face-edge)"/>
+      </radialGradient>
+      <radialGradient id="cap" cx="35%" cy="27%" r="74%">
+        <stop stop-color="#fff1bc"/><stop offset=".4" stop-color="#eabf77"/>
+        <stop offset=".77" stop-color="#d29440"/><stop offset="1" stop-color="#945319"/>
+      </radialGradient>
+      <pattern id="bands" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(42)">
+        <rect width="7" height="7" fill="var(--band)"/>
+        <rect width="3" height="7" fill="var(--stripe)"/>
+      </pattern>
+      <linearGradient id="glass" x2="0" y2="100%">
+        <stop stop-color="white" stop-opacity=".85"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <circle cx="160" cy="160" r="158.5" stroke="#996024" stroke-width="1.5" fill="url(#brass)"/>
+    <circle cx="160" cy="160" r="155" stroke="#ffe0a2" stroke-width=".8" fill="url(#bezel)"/>
+    <circle cx="160" cy="160" r="145" stroke="#9c6528" stroke-opacity=".5" fill="url(#lip)"/>
+    <circle cx="160" cy="160" r="140" fill="url(#enamel)"/>
+    <g class="scale" stroke="currentColor" stroke-linecap="round">${ticks.join("")}</g>
+    <g fill="none">
+      <path d="${arc(0,100)}" stroke="var(--track)" stroke-width="15"/>
+      <path class="signal" stroke="var(--stripe)" stroke-width="15"/>
+      <g class="band">
+        <path stroke="var(--stripe)" stroke-width="17"/>
+        <path stroke="url(#bands)" stroke-width="14"/>
+      </g>
+    </g>
+    <g class="dial-type" text-anchor="middle">
+      <text class="dial-value" x="160" y="225">—</text>
+      <text class="dial-caption" x="160" y="248">Сброс за 24 ч</text>
+      <g class="legends">
+        <text class="half" x="160" y="79">50%</text>
+        <text x="104" y="272">0%</text><text x="216" y="272">100%</text>
+      </g>
+      <g class="bounds"><text/><text/></g>
+    </g>
+    <g class="mechanism">
+      <g class="needle">
+        <g class="dial-tap">
+          <path d="M160 42 165 178a5 5 0 1 1-10 0Z" fill="var(--hand)"/>
+        </g>
+      </g>
+      <circle cx="160" cy="160" r="12" fill="url(#cap)" stroke="#87541e"/>
+      <circle cx="160" cy="160" r="3.3" fill="#88501e" stroke="#ffdfa1" stroke-width=".8"/>
+    </g>
+    <path class="glint" fill="url(#glass)" d="M36 139Q50 44 154 29Q85 51 36 139Z"/>
   </svg>`;
 }
 
 export function mountGauge(button) {
-  button.innerHTML=scale()+'<span class="dial-label">Шанс сброса · 24 ч</span>'+
-    '<i class="dial-reload" aria-hidden="true">'+icon("refresh",14)+'</i>';
-  const value=button.querySelector("text");
-  const ticks=button.querySelectorAll(".scale path");
-  return ({percent,reason},stale)=>{
+  button.innerHTML=scale()+'<span class="dial-label"><i class="dial-reload" aria-hidden="true">'+
+    icon("refresh",15)+'</i>Обновить</span>';
+  const value=button.querySelector(".dial-value");
+  const bounds=button.querySelectorAll(".bounds text");
+  const strokes=button.querySelectorAll(".band path");
+  const signal=button.querySelector(".signal");
+  return ({percent,range,reason},stale)=>{
     const empty=percent===null;
     const label=empty ? "—" : percent+"%";
-    const title=(empty ? "" : "Оценка на 24 часа — "+label+". ")+reason+"."+
+    const interval=range ? ` Разброс по истории — ${range[0]}–${range[1]}%.` : "";
+    const title=(empty ? "" : "Оценка на 24 часа — "+label+". ")+reason+"."+interval+
       (stale ? " Данные могут устареть." : "")+" Нажмите, чтобы обновить.";
     button.title=title;
     button.setAttribute("aria-label","Обновить шанс внепланового сброса. "+title);
     button.classList.toggle("no-reading",empty);
     button.classList.toggle("stale",stale);
-    button.style.setProperty("--angle",(-105+2.1*(percent ?? 0))+"deg");
+    button.style.setProperty("--angle",angle(percent ?? 0)+"deg");
     value.textContent=label;
-    ticks.forEach((tick,i)=>tick.classList.toggle("filled",!empty && i<Math.round(25*percent/100)));
+    // At twelve o'clock, leave room for the pointer or a range label.
+    button.querySelector(".half").style.visibility=
+      [percent,...(range ?? [])].some(v=>Math.abs(v-50)<11) ? "hidden" : "visible";
+    signal.setAttribute("d",empty || range ? "" : arc(0,percent));
+    for (const stroke of strokes) stroke.setAttribute("d",range ? arc(...range) : "");
+    bounds.forEach((text,i)=>{
+      if (!range || range[i]===0 || range[i]===100) { text.textContent=""; return; }
+      // Keep the text clear of the needle and central reading at either end.
+      // Only move the captions. The arc always spans the actual range.
+      const position=i===0 ? Math.max(3,Math.min(percent-6.5,range[i]))
+                           : Math.min(97,Math.max(percent+6.5,range[i]));
+      const [x,y]=point(position,position>94 || position<6 ? 88 : 84);
+      text.style.fontSize=position>94 ? "15px" : "";
+      text.setAttribute("x",x);
+      text.setAttribute("y",y+5);
+      text.textContent=range[i]+"%";
+    });
   };
 }

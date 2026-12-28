@@ -5,7 +5,7 @@ import {timerMarkup, weekMarkup, drawTime} from "./timer.mjs?v=2";
 import {animateDigits} from "./transitions.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs?v=2";
 import {renderHistory} from "./insights.mjs?v=3";
-import {estimate24, mountGauge} from "./gauge.mjs";
+import {estimate24, mountGauge} from "./gauge.mjs?v=2";
 import {watchPresence} from "./presence.mjs?v=2";
 import {createRecap} from "./recap.mjs?v=2";
 import {renderRecap} from "./recap-view.mjs?v=2";
@@ -287,6 +287,11 @@ async function refresh(trigger="auto") {
   if (manual && !reducedMotion.matches) {
     $("gauge").querySelector(".dial-reload").animate(
       [{transform:"rotate(0)"},{transform:"rotate(360deg)"}],{duration:540,easing:"ease-in-out"});
+    if(trigger==="gauge") {
+      $("gauge").querySelector(".dial-tap").animate(
+        [0,5,-3,1.5,-.5,0].map(deg=>({transform:`rotate(${deg}deg)`})),
+        {duration:640,easing:"ease-out"});
+    }
   }
   try {
     const revision=manual ? Date.now() : Math.floor(Date.now()/60000);
@@ -299,7 +304,8 @@ async function refresh(trigger="auto") {
     feedOffline=false;
     render();
     if(trigger==="gauge") {
-      const prefix=reading.percent===null ? "" : "Оценка "+reading.percent+"% · ";
+      const range=reading.range ? ` (${reading.range[0]}–${reading.range[1]}%)` : "";
+      const prefix=reading.percent===null ? "" : "Оценка "+reading.percent+"%"+range+" · ";
       const checked=Date.parse(report.attempted);
       const when=day(checked,zone)===day(Date.now(),zone) ? clock(checked) : stamp(checked);
       toast(prefix+reading.reason+". Сводка за "+when+".");

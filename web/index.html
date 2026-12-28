@@ -21,10 +21,10 @@
   <link rel="stylesheet" href="style.css?v=12">
   <link rel="stylesheet" href="scene.css">
   <link rel="stylesheet" href="insights.css?v=2">
-  <link rel="stylesheet" href="gauge.css">
+  <link rel="stylesheet" href="gauge.css?v=2">
   <link rel="stylesheet" href="recap.css">
   <link rel="stylesheet" href="countdown.css">
-  <script type="module" src="app.mjs?v=11"></script>
+  <script type="module" src="app.mjs?v=12"></script>
 </head>
 <body>
   <header>
@@ -60,11 +60,11 @@
       <section id="hero" aria-label="Таймер сброса лимитов Codex">
         <div class="scene"></div>
         <div id="heroText">
-          <div id="heroIntro"><h1>Лимиты Codex</h1><p>Проверяем расписание…</p></div>
-          <div class="instruments">
+          <div class="hero-copy">
+            <div id="heroIntro"><h1>Лимиты Codex</h1><p>Проверяем расписание…</p></div>
             <div id="timerSlot"></div>
-            <button type="button" id="gauge" aria-label="Обновить шанс сброса за 24 часа"></button>
           </div>
+          <button type="button" id="gauge" aria-label="Обновить шанс сброса за 24 часа"></button>
         </div>
       </section>
       <section class="desktop-app" aria-labelledby="desktop-title">
@@ -146,7 +146,8 @@
     <h3>Спидометр на 24 часа</h3>
     <p>Показывает примерный шанс внепланового сброса хотя бы для одного тарифа в ближайшие 24 часа. Ваш недельный таймер на оценку не влияет. Нажмите на шкалу, чтобы загрузить последнюю сводку и пересчитать процент.</p>
     <p>Анонсу со сроком даём 90%, намёку с датой — 50%. Если источник недоступен или с проверки прошло три часа и больше, оценки снижаются до 70% и 35%.</p>
-    <p>Без этих сигналов считаем, как часто встречались сбросы за последние 7–28 суток. Сглаживаем результат и округляем с шагом в 5 процентных пунктов. Это ориентир Reset Radar. Пока данных мало, показываем прочерк.</p>
+    <p>Без этих сигналов считаем, как часто встречались сбросы за последние 7–28 суток. Сглаживаем результат и округляем с шагом в 5 процентных пунктов. Штриховка показывает примерный разброс этой оценки. Чем короче история, тем больше неопределённость.</p>
+    <p>При анонсе или намёке шкала показывает оценку по сообщению без диапазона. Пока данных мало и сигналов нет, вместо процента виден прочерк.</p>
     <h3>Календарь</h3>
     <div class="legend" id="legend"></div>
     <p>Когда срок анонса проходит, таймер переключается на недельный лимит или следующий анонс. Время указано для вашего города.</p>
