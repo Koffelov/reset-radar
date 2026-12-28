@@ -1,33 +1,27 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {historyModel, likelihoodModel, renderHistory, renderLikelihood} from "../web/insights.mjs";
-import {plus, HOUR} from "../web/forecast.mjs";
+import {historyModel, renderHistory} from "../web/insights.mjs";
+import {plus} from "../web/forecast.mjs";
 
 const now = Date.parse("2026-12-31T12:00Z");
 const at = "2026-12-31T18:00Z";
 const post = (published,...events) => ({author:"OpenAI", id:"1", published, events});
-const report = (...posts) => ({posts, sources:{OpenAI:{ok:true,checked:new Date(now).toISOString()}}});
+const report = (...posts) => ({posts});
 const announced = post("2026-12-31T09:00Z", {kind:"announced", at, plan:"Plus"});
 
-test("Only a dated announcement from a recently checked source receives a high rating", () => {
+test("An announcement belongs to the local day of its deadline, even across a year boundary", () => {
   const snapshot = report(announced);
-  const local = likelihoodModel(snapshot,"Asia/Vladivostok",now);
-  assert.deepEqual(local.map(d=>d.key),["2026-12-31","2027-01-01","2027-01-02"]);
-  assert.deepEqual(local.map(d=>d.kind),["quiet","announced","quiet"]);
-  assert.equal(local[1].title,"Высокая");
-  assert.equal(likelihoodModel(snapshot,"UTC",now)[0].title,"Высокая");
-  assert.notEqual(likelihoodModel(snapshot,"UTC",now+3*HOUR)[0].title,"Высокая");
-  snapshot.sources.OpenAI.ok = false;
-  assert.notEqual(likelihoodModel(snapshot,"UTC",now)[0].title,"Высокая");
+  assert.equal(historyModel(snapshot,"UTC",now).selected,"2026-12-31");
+  const local = historyModel(snapshot,"Asia/Vladivostok",now);
+  assert.equal(local.selected,"2027-01-01");
+  assert.deepEqual(local.cells[0].kinds,["announced"]);
+  assert.equal(local.confirmed,0);
 });
 
-test("A deadline that has passed, a cancellation and a confirmation each replace a prediction", () => {
-  const elapsed = likelihoodModel(report(announced),"UTC",Date.parse(at))[0];
-  assert.equal(elapsed.kind,"elapsed");
+test("A cancellation or completion replaces an announcement in history", () => {
   for (const kind of ["cancelled","done"]) {
     const snapshot = report(announced,post("2026-12-31T11:00Z",{kind,plan:"Plus"}));
-    assert.equal(likelihoodModel(snapshot,"UTC",now)[0].kind,kind);
     const history = historyModel(snapshot,"UTC",now);
     assert.deepEqual(history.events.map(e=>e.kind),[kind]);
     assert.equal(history.confirmed,kind==="done" ? 1 : 0);
@@ -36,9 +30,6 @@ test("A deadline that has passed, a cancellation and a confirmation each replace
 
 test("Hints and a window straddling midnight never count as completed or announced resets", () => {
   const snapshot = report(post("2026-12-31T09:00Z", {kind:"hint",window:["2026-12-31T22:00Z","2027-01-01T04:00Z"]}));
-  const outlook = likelihoodModel(snapshot,"UTC",now);
-  assert.deepEqual(outlook.map(d=>d.kind),["hint","hint","quiet"]);
-  assert.ok(outlook.every(d=>d.title!=="Высокая"));
   const history = historyModel(snapshot,"UTC",now);
   assert.equal(history.events.length,0);
   assert.equal(history.nextDate,null);
@@ -49,17 +40,17 @@ test("A passed deadline is archived without a pending state or a completed reset
   const after = Date.parse(at) + 1;
   const zone = "Asia/Vladivostok";
   const snapshot = report(announced);
-  assert.equal(historyModel(snapshot,zone,after).confirmed,0);
-  for (const render of [renderLikelihood,renderHistory]) {
-    const root = {dataset:{}};
-    render(root,snapshot,zone,after);
-    assert.match(root.innerHTML,/Срок анонса прошёл/);
-    assert.match(root.innerHTML,/до 04:00/);
-    assert.doesNotMatch(root.innerHTML,/ждём|подтверж|сброс состоялся/iu);
-    render(root,report(post(at,{kind:"done",plan:"Plus"})),zone,after);
-    assert.match(root.innerHTML,/Сброс состоялся/);
-    assert.doesNotMatch(root.innerHTML,/ждём|подтверж/iu);
-  }
+  const history = historyModel(snapshot,zone,after);
+  assert.equal(history.confirmed,0);
+  assert.equal(history.events[0].kind,"elapsed");
+  const root = {dataset:{}};
+  renderHistory(root,snapshot,zone,after);
+  assert.match(root.innerHTML,/Срок анонса прошёл/);
+  assert.match(root.innerHTML,/до 04:00/);
+  assert.doesNotMatch(root.innerHTML,/ждём|подтверж|сброс состоялся/iu);
+  renderHistory(root,report(post(at,{kind:"done",plan:"Plus"})),zone,after);
+  assert.match(root.innerHTML,/Сброс состоялся/);
+  assert.doesNotMatch(root.innerHTML,/ждём|подтверж/iu);
 });
 
 test("Only distinct local dates with confirmation posts are counted, including different plans on one day", () => {

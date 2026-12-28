@@ -1,14 +1,13 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
-import {forecast, HOUR, parts, plus} from "./forecast.mjs?v=2";
+import {forecast, parts, plus} from "./forecast.mjs?v=3";
 import {icon, pixel} from "./art.mjs";
 
 const dateFormat = options => new Intl.DateTimeFormat("ru-RU", {timeZone:"UTC", ...options});
 const dayLabel = dateFormat({day:"numeric", month:"long"});
 const monthLabel = dateFormat({month:"long"});
-const shortDay = dateFormat({day:"numeric", month:"short"});
 const plurals = new Intl.PluralRules("ru-RU");
 const caption = {done:"Сброс состоялся", announced:"Объявлен сброс", elapsed:"Срок анонса прошёл",
-  cancelled:"Сброс отменён", hint:"Сброс возможен", quiet:"Недостаточно данных"};
+  cancelled:"Сброс отменён"};
 const esc = value => String(value ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 const clock = (ms,zone) => parts(ms,zone).slice(11);
 
@@ -17,84 +16,22 @@ function source(post) {
   return `<a class="rr-source" href="https://x.com/${post.author}/status/${post.id}" target="_blank" rel="noopener noreferrer">@${post.author} ${icon("arrow",14)}</a>`;
 }
 
-// Reuse the week view's reconciliation of corrections, cancellations and confirmations.
-// Only an active, dated announcement can support a high rating.
-export function likelihoodModel(report, zone, now) {
-  const {today, days} = forecast(report.posts, now, zone);
-  return [0,1,2].map(offset => {
-    const key = plus(today,offset);
-    const events = (days.get(key) || []).filter(e => e.kind !== "hint" || !e.at || e.time > now);
-    const event = events[0];
-    const kind = event?.kind || "quiet";
-    const src = report.sources?.[event?.post.author];
-    const age = now - Date.parse(src?.checked);
-    const fresh = src?.ok && age >= 0 && age < 3*HOUR;
-    const level = kind === "announced" ? (fresh ? "high" : "dated") : kind;
-    const title = level === "high" ? "Высокая" : caption[kind];
-    return {key, kind, events, title, level};
-  });
-}
-
 function eventLine(e,zone) {
   if (e.kind === "announced") return `до ${clock(e.time,zone)}`;
   if (e.kind === "done") return `пост в ${clock(e.reported,zone)}`;
   return "";
 }
 
-function signal(level) {
-  return `<svg class="rr-signal" data-level="${level}" aria-hidden="true" viewBox="0 0 11 11" shape-rendering="crispEdges">
-    <path d="M0 8h3v3H0z"/>
-    <path d="M4 8h3v3H4z M4 4h3v3H4z"/>
-    <path d="M8 8h3v3H8z M8 4h3v3H8z M8 0h3v3H8z"/>
-  </svg>`;
-}
-
-function eventView(e, zone, outlook) {
+function eventView(e, zone) {
   const line = [e.plan, eventLine(e,zone)].filter(Boolean).map(esc).join(" · ");
   const text = e.kind === "elapsed" ? `Сброс планировали провести до ${clock(e.time,zone)}.` : e.summary;
-  const indicator = outlook && ["announced","hint"].includes(e.kind) ? signal(outlook.level) : pixel(e.kind);
   return `<div class="rr-event" data-status="${e.kind}">
-    ${indicator}
-    <div><h3>${outlook?.title || caption[e.kind]}${line ? ` <span>· ${line}</span>` : ""}</h3>
+    ${pixel(e.kind)}
+    <div><h3>${caption[e.kind]}${line ? ` <span>· ${line}</span>` : ""}</h3>
       <p>${esc(text)}</p>
       ${source(e.post)}
     </div>
   </div>`;
-}
-
-export function renderLikelihood(root, report, zone, now) {
-  const days = likelihoodModel(report,zone,now);
-  const preferred = days.find(d => d.kind === "announced") || days[0];
-  const selected = days.find(d => d.key === root.dataset.outlook) || preferred;
-  const labels = ["Сегодня","Завтра",shortDay.format(Date.parse(days[2].key)).replace(".","")];
-  const explanation = root.dataset.explanation === "true";
-  root.innerHTML = `<div class="rr-choice">
-    <h2>Вероятность сброса</h2>
-    <div class="rr-switch" role="group" aria-label="День прогноза">
-      ${days.map((d,i)=>`<button data-outlook="${d.key}" aria-pressed="${d===selected}">${labels[i]}</button>`).join("")}
-    </div>
-  </div>
-  <div class="rr-verdict" aria-live="polite">
-    ${selected.events.length ? selected.events.map((e,i)=>eventView(e,zone,i===0 ? selected : null)).join("") :
-      `<div class="rr-event">${signal("quiet")}<div><h3>${selected.title}</h3><p>На ${dayLabel.format(Date.parse(selected.key))} пока нет публичного анонса. Внеплановый сброс всё ещё возможен.</p></div></div>`}
-  </div>
-  <button class="rr-help" aria-controls="rr-method" aria-expanded="${explanation}">${icon("help",16)} Как оцениваем</button>
-  <p id="rr-method" ${explanation ? "" : "hidden"}>Одна ступенька означает намёк, две — анонс со сроком. Полную шкалу показываем, если за последние три часа удалось проверить источник анонса. Для оценки в процентах данных недостаточно. Личное расписание на прогноз не влияет.</p>`;
-  root.onclick = ev => {
-    const help = ev.target.closest(".rr-help");
-    if (help) {
-      const method = root.querySelector("#rr-method");
-      method.hidden = !method.hidden;
-      root.dataset.explanation = String(!method.hidden);
-      help.setAttribute("aria-expanded", root.dataset.explanation);
-      return;
-    }
-    const button = ev.target.closest("button[data-outlook]");
-    if (!button) return;
-    root.dataset.outlook = button.dataset.outlook;
-    renderLikelihood(root,report,zone,now);
-    root.querySelector('button[aria-pressed="true"]').focus({preventScroll:true});
-  };
 }
 
 const startOfMonth = key => key.slice(0,7) + "-01";

@@ -1,0 +1,69 @@
+/* © 2026 Koffelov · Reset Radar · See LICENSE.md for terms. */
+.instruments{display:flex;align-items:center;gap:22px;margin-top:27px}
+.instruments #count,.instruments .more{margin-top:0}
+#gauge{
+  --track:#bbd1e7;--hand:#153265;--case:#f3faffeb;--label:#354f73;
+  --blue:#245ffc;--cyan:#009ed0;--mint:#009e81;
+  position:relative;flex:none;flex-direction:column;justify-content:center;gap:0;
+  width:150px;height:91px;border-radius:16px;border:1px solid #fff;
+  padding:4px 0 6px;background:var(--case);backdrop-filter:blur(8px);
+  box-shadow:0 4px 0 #456ab824,0 5px 12px #19479713;
+  color:var(--hand);font-size:13px;
+}
+#gauge:empty{visibility:hidden}
+[data-theme=dark] #gauge{
+  --track:#455f86;--hand:#eef6ff;--case:#122952eb;--label:#c8ddfa;
+  --blue:#7eacff;--cyan:#59d4ff;--mint:#44ebbd;
+  border-color:#95b9fd72;box-shadow:0 4px 0 #010b292e,0 5px 10px #06133829;
+}
+.dial{height:calc(100% - 1.25em);width:100%;overflow:visible}
+.dial text{font:400 36px Jersey10,monospace;fill:currentColor}
+.dial .scale{stroke:var(--track);stroke-width:3.85;transform-origin:62px 43px;transform:scaleX(1.13)}
+.dial .scale path{transition:stroke .35s}
+.dial .filled.blue{stroke:var(--blue)}
+.dial .filled.cyan{stroke:var(--cyan)}
+.dial .filled.mint{stroke:var(--mint)}
+.dial .hub,.dial .needle{fill:currentColor}
+.dial .pin{fill:var(--blue)}
+.dial .needle{transform-origin:62px 43px;transform:rotate(var(--angle,-105deg));transition:transform .65s cubic-bezier(.2,.8,.2,1.15)}
+.no-reading .needle,.no-reading .hub,.no-reading .pin{visibility:hidden}
+.dial-label{color:var(--label);font-weight:600;line-height:1.25;letter-spacing:-.3px;white-space:nowrap}
+.dial-reload{position:absolute;top:10px;right:10px;color:var(--blue)}
+.stale .dial-reload{color:var(--gold)}
+#gauge[aria-busy=true]{cursor:progress}
+#gauge[aria-busy=true] .dial-reload svg{animation:rotate .85s linear infinite}
+@media(hover:hover){
+  #gauge:hover{transform:translateY(-2px);border-color:var(--blue);box-shadow:0 5px 0 #29569f2b,0 6px 15px #3259aa26}
+}
+#gauge:active{transform:translateY(2px);box-shadow:0 1px 0 #29569f2b}
+@media(min-width:881px) and (max-width:1070px){
+  .instruments{gap:16px}
+  .instruments #count{gap:7px;--digit-size:60px}
+  .instruments .tile{min-width:clamp(76px,8.5vw,82px)}
+  #gauge{width:142px;height:87px}
+}
+@media(max-width:880px){
+  .instruments{margin-top:20px;gap:16px}
+  #gauge{width:128px;height:76px;font-size:12px;border-radius:14px;padding-block:3px 6px}
+  .dial-reload{top:8px;right:8px}
+  .dial-reload svg{width:13px;height:13px}
+}
+@media(min-width:601px) and (max-width:849px){
+  .instruments{gap:clamp(10px,1.8vw,15px);margin-top:18px}
+  .instruments #count{gap:clamp(4px,.75vw,6px);--digit-size:clamp(42px,6.6vw,52px);font-size:11px}
+  .instruments .tile{min-width:clamp(55px,9vw,72px);padding-inline:3px}
+  .instruments .colon{height:17px}
+  .instruments .colon::before,.instruments .colon::after{width:4px;height:4px}
+  #gauge{width:clamp(111px,16vw,125px);height:clamp(66px,10.5vw,73px);font-size:11px}
+}
+@media(min-width:601px) and (max-width:660px){
+  #hero .scene{background-position:70% center}
+}
+@media(max-width:600px){
+  .instruments{justify-content:center;margin-top:13px}
+  #gauge{position:absolute;bottom:22px;left:clamp(13px,5vw,30px);width:clamp(119px,35vw,144px);height:88px;font-size:clamp(11px,3.2vw,13px)}
+  #gauge .dial-reload{top:8px;right:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  #gauge:hover,#gauge:active{transform:none}
+}

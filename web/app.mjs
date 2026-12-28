@@ -1,10 +1,11 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import {icon, pixel} from "./art.mjs";
-import {forecast, parts, localTime, plus, day, HOUR, DAY, personal, mainTimer} from "./forecast.mjs?v=2";
+import {forecast, parts, plus, day, HOUR, DAY, personal, mainTimer} from "./forecast.mjs?v=3";
 import {timerMarkup, weekMarkup, drawTime} from "./timer.mjs?v=2";
 import {animateDigits} from "./transitions.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs?v=2";
-import {renderHistory, renderLikelihood} from "./insights.mjs?v=2";
+import {renderHistory} from "./insights.mjs?v=3";
+import {estimate24, mountGauge} from "./gauge.mjs";
 import {watchPresence} from "./presence.mjs?v=2";
 import {createRecap} from "./recap.mjs?v=2";
 import {renderRecap} from "./recap-view.mjs?v=2";
@@ -37,7 +38,8 @@ const save = (k,v) => { try { localStorage.setItem("radar."+k,v); } catch { toas
 let zone = allowed.has(read("zone")) ? read("zone") : device;
 let settings = {week: Number(read("week")) || 0, short: Number(read("short")) || 0};
 let report = {posts:[],sources:{}}, model, times, lastDay, lastMinute, active = "all", toastId, loading = false;
-let lastCheck = 0, heroTarget;
+let lastCheck = 0, heroTarget, reading;
+const drawGauge=mountGauge($("gauge"));
 const finale=mountFinale();
 const recap=createRecap();
 let feedOffline=false;
@@ -102,42 +104,8 @@ function zoneOptions() {
 }
 function showModal(id) {
   if (id==="zoneModal") zoneOptions();
-  if (id==="settings") {
-    const now=Date.now();
-    $("formZone").textContent=city(zone);
-    for(const key of ["week","short"]) {
-      const match=personal(settings,now).find(t=>t.key===key);
-      $(key).value=match ? parts(match.time,zone) : "";
-    }
-    $("formError").textContent="";
-  }
   document.querySelector("dialog[open]")?.close();
   $(id).showModal();
-}
-function saveDates(e) {
-  e.preventDefault();
-  const now=Date.now();
-  const result={week:0,short:0};
-  for (const key of ["week","short"]) {
-    if (!$(key).value) continue;
-    const time=localTime($(key).value,zone);
-    const len=key==="week" ? 7*DAY : 5*HOUR;
-    if (!Number.isFinite(time) || time<=now || time>now+len+60000) {
-      $("formError").textContent=key==="week" ? "Выберите время в ближайшие 7 дней." : "Выберите время в ближайшие 5 часов.";
-      $(key).focus();
-      return;
-    }
-    const saved=personal(settings,now).find(t=>t.key===key);
-    result[key]=saved && parts(saved.time,zone)===$(key).value ? settings[key] : time;
-  }
-  if (!result.week && !result.short) {
-    $("formError").textContent="Укажите хотя бы одну дату или нажмите «Очистить».";
-    return;
-  }
-  setDates(result.week,result.short);
-  $("settings").close();
-  render();
-  toast("Личное расписание обновлено");
 }
 const audience = document.createElement("span");
 audience.className = "kicker waiters";
@@ -153,19 +121,19 @@ function hero(now) {
   const {today,latest} = model;
   const next=mainTimer(model,times,now);
   heroTarget=next;
-  let body, label="Лимиты Codex";
+  let body, timer, label="Лимиты Codex";
   if(next?.key==="week") {
     label=next.estimated ? "Codex · Оценка" : "Мой лимит Codex";
     body=`<h1 class="weekly-title">Недельный <em>сброс</em></h1>
-      <p class="when">${icon("calendar",20)} ${timerStamp(next)} <span>·</span> ${offset(zone,next.time)}</p>
-      <div id="count" class="weekly" role="timer" aria-label="До недельного сброса">${weekMarkup}</div>`;
+      <p class="when">${icon("calendar",20)} ${timerStamp(next)} <span>·</span> ${offset(zone,next.time)}</p>`;
+    timer=`<div id="count" class="weekly" role="timer" aria-label="До недельного сброса">${weekMarkup}</div>`;
   } else if(next) {
     const target=day(next.time,zone);
     const title=target===today ? "сегодня" : target===plus(today,1) ? "завтра" : date(next.time);
     label += next.plan ? " · "+esc(next.plan) : " · Анонс";
     body=`<h1>Ресет <em>${title}</em></h1>
-      <p class="when">${icon("calendar",20)} ${date(next.time)}, до ${clock(next.time)} <span>·</span> ${offset(zone,next.time)}</p>
-      <div id="count" role="timer" aria-label="До указанного срока">
+      <p class="when">${icon("calendar",20)} ${date(next.time)}, до ${clock(next.time)} <span>·</span> ${offset(zone,next.time)}</p>`;
+    timer=`<div id="count" role="timer" aria-label="До указанного срока">
         ${timerMarkup}
       </div>`;
   } else {
@@ -174,10 +142,12 @@ function hero(now) {
     else if(latest?.kind==="done") { title="Ресет состоялся"; copy=latest.summary+" Нового срока пока нет."; }
     else if(latest?.kind==="hint") { title="Ресет возможен"; copy=latest.summary; }
     else if(latest?.kind==="cancelled") { title="Планы изменились"; copy=latest.summary; }
-    body=`<h1 class="long">${title}</h1><p class="copy">${esc(copy)}</p><button class="more" data-open="about">Как устроен прогноз ${icon("right",16)}</button>`;
+    body=`<h1 class="long">${title}</h1><p class="copy">${esc(copy)}</p>`;
+    timer=`<button class="more" data-open="about">Как устроен прогноз ${icon("right",16)}</button>`;
   }
-  $("heroText").innerHTML=`<div class="hero-meta"><div class="kicker"><i></i>${label}</div></div>${body}`;
-  $("heroText").firstElementChild.append(audience);
+  $("timerSlot").innerHTML=timer;
+  $("heroIntro").innerHTML=`<div class="hero-meta"><div class="kicker"><i></i>${label}</div></div>${body}`;
+  $("heroIntro").firstElementChild.append(audience);
   updateTimer(now);
 }
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -190,19 +160,11 @@ function updateTimer(now) {
   const animate = !reducedMotion.matches && !$("forecastPage").hidden && !$("finale").open;
   drawTime(count,timeLeft(heroTarget.time,now),animate ? showPixels : undefined);
 }
-function relative(ms, now) {
-  const n=Math.max(1,Math.floor((ms-now)/60000));
-  const d=Math.floor(n/1440), h=Math.floor(n%1440/60);
-  if(d) return "через "+d+" д."+(h?" "+h+" ч.":"");
-  return "через "+(h ? h+" ч." : "")+(n%60 ? (h?" ":"")+(n%60)+" мин." : "");
-}
-function mine(now) {
-  const items=times.map(t=>`<div class="personal-item"><div class="mini">${icon(t.key==="week"?"refresh":"clock",21)}</div>
-    <div><h3>${t.label}${t.estimated ? ' <small>оценка</small>' : ''}</h3>
-    <p>${timerStamp(t)} <span>· ${relative(t.time,now)}</span></p></div></div>`).join("");
-  $("mine").innerHTML=(items || `<div class="personal-item"><div class="mini">${icon("refresh",21)}</div>
-    <div><h3>Еженедельный сброс</h3><p>${heroTarget?.publicEstimate ? "Отсчёт от общего сброса. Для точного таймера укажите дату из Codex." : "Добавьте своё расписание Codex"}</p></div></div>`) +
-    `<button data-open="settings" class="adjust">${icon(times.length ? "edit" : "plus",17)} ${times.length ? "Изменить" : "Настроить"}</button>`;
+function updateGauge(now) {
+  reading=estimate24(model,report.sources,now);
+  const stale=feedOffline || Object.values(report.sources).some(src=>
+    !src.ok || !(now-Date.parse(src.checked)<3*HOUR));
+  drawGauge(reading,stale);
 }
 const shortMonths = ["янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"];
 const weekdays = ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
@@ -232,8 +194,7 @@ function details(key) {
       ${e.window ? '<p>Возможное окно по местному времени — с '+stamp(Date.parse(e.window[0]))+' до '+stamp(Date.parse(e.window[1]))+'.</p>' : ''}
       ${link(e.post,"Открыть пост")}</div></div>`).join("") +
     (!items.length ? '<p>На этот день пока нет публичного анонса. Это не исключает внеплановый сброс.</p>' : "") +
-    local.map(t=>`<p><strong>${t.label} · ${clock(t.time)}</strong><br>${t.estimated?"Предварительно по недельному циклу":"Из личного расписания"}</p>`).join("") +
-    '<button data-open="settings" class="primary">Моё расписание</button>';
+    local.map(t=>`<p><strong>${t.label} · ${clock(t.time)}</strong><br>${t.estimated?"Предварительно по недельному циклу":"Из личного расписания"}</p>`).join("");
   showModal("dayModal");
 }
 function avatar(handle) {
@@ -310,35 +271,49 @@ function render() {
   showZone();
   times=personal(settings,now);
   hero(now);
-  mine(now);
+  $("removeDates").hidden=!settings.week && !settings.short;
   finale.sync(now,model.next,times);
   week();
-  renderLikelihood($("likelihood"),report,zone,now);
+  updateGauge(now);
   sources(now);
   route();
 }
-async function refresh(manual=false) {
+async function refresh(trigger="auto") {
   if(loading) return;
+  const manual=trigger!=="auto";
   loading=true;
   $("reload").classList.add("spin");
+  $("gauge").setAttribute("aria-busy","true");
+  if (manual && !reducedMotion.matches) {
+    $("gauge").querySelector(".dial-reload").animate(
+      [{transform:"rotate(0)"},{transform:"rotate(360deg)"}],{duration:540,easing:"ease-in-out"});
+  }
   try {
-    const response=await fetch("./data.json?rev="+Math.floor(Date.now()/60000),{cache:"no-store",signal:AbortSignal.timeout(12000)});
+    const revision=manual ? Date.now() : Math.floor(Date.now()/60000);
+    const response=await fetch("./data.json?rev="+revision,{cache:"no-store",signal:AbortSignal.timeout(12000)});
     if(!response.ok) throw Error();
     const incoming=await response.json();
-    if(incoming.schema!==1 || !Array.isArray(incoming.posts) || !incoming.sources) throw Error();
-    const changed=incoming.attempted!==report.attempted;
+    if(incoming.schema!==1 || !Array.isArray(incoming.posts) || !incoming.sources || !Number.isFinite(Date.parse(incoming.attempted))) throw Error();
+    const changed=!report.attempted || incoming.attempted>report.attempted;
     if(!report.attempted || incoming.attempted >= report.attempted) report=incoming;
     feedOffline=false;
     render();
-    if(manual) toast(changed?"Сводка обновлена":"Новых данных пока нет");
+    if(trigger==="gauge") {
+      const prefix=reading.percent===null ? "" : "Оценка "+reading.percent+"% · ";
+      const checked=Date.parse(report.attempted);
+      const when=day(checked,zone)===day(Date.now(),zone) ? clock(checked) : stamp(checked);
+      toast(prefix+reading.reason+". Сводка за "+when+".");
+    } else if(manual) toast(changed?"Сводка обновлена":"Новых данных пока нет");
   } catch {
     feedOffline=true;
-    if(!model) render(); else showRecap();
+    if(!model) render(); else { updateGauge(Date.now()); showRecap(); }
+    if (manual) toast("Не удалось обновить сводку. Проверьте подключение.");
     $("warning").textContent=report.attempted ? "Не удалось загрузить обновление. Показана последняя доступная сводка." : "Не удалось загрузить прогноз. Проверьте подключение и нажмите «Обновить».";
     $("warning").hidden=false;
   } finally {
     lastCheck=Date.now();
     loading=false;
+    $("gauge").removeAttribute("aria-busy");
     setTimeout(()=>$("reload").classList.remove("spin"),450);
   }
 }
@@ -357,13 +332,8 @@ function tick() {
   }
   if (heroTarget?.time<=now || model.next?.time<=now || day(now,zone)!==lastDay || times.some(t=>t.time<=now)) render();
   else if (Math.floor(now/60000)!==lastMinute) {
-    const previous = lastMinute*60000;
     lastMinute=Math.floor(now/60000);
-    mine(now);
-    if (Object.values(report.sources).some(src => {
-      const expiry = Date.parse(src.checked) + 3*HOUR;
-      return previous < expiry && now >= expiry;
-    })) renderLikelihood($("likelihood"),report,zone,now);
+    updateGauge(now);
     if (report.attempted && now-Date.parse(report.attempted)>3*HOUR) sources(now);
   }
   updateTimer(now);
@@ -394,12 +364,12 @@ $("applyZone").onclick=()=>{
 };
 $("removeDates").onclick=()=>{
   setDates(0,0);
-  $("settings").close();
+  $("about").close();
   render();
   toast("Личные даты удалены");
 };
-$("personal").onsubmit=saveDates;
-$("reload").onclick=()=>refresh(true);
+$("gauge").onclick=()=>refresh("gauge");
+$("reload").onclick=()=>refresh("calendar");
 // On a high-density screen retry the standard thumbnail before showing initials.
 document.addEventListener("error",event=>{
   const img=event.target;

@@ -80,7 +80,10 @@ export function forecast(posts, now, zone) {
   for (const list of days.values()) list.sort((a,b) => rank[a.kind]-rank[b.kind] || a.time-b.time);
   const reset = events.find(e => e.kind === "done" && !e.plan && e.reported <= now && (e.time ?? e.reported) <= now);
   const latest = events.find(e => e.reported <= now && ["done","cancelled","hint"].includes(e.kind));
-  return {today, days, next, reset, latest: latest && now - latest.reported < DAY ? latest : null};
+  // Keep the gauge independent of calendar projections and expired hints.
+  const signals = events.filter(e => e.reported <= now && (e.kind !== "hint" ||
+    e.time > now || Date.parse(e.window?.[1]) > now));
+  return {today, days, signals, next, reset, latest: latest && now - latest.reported < DAY ? latest : null};
 }
 
 export function mainTimer({next, reset}, timers, now) {

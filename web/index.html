@@ -18,12 +18,13 @@
   <script src="theme.js?v=3"></script>
   <link rel="preload" href="assets/jersey10-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/russoone-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
   <link rel="stylesheet" href="scene.css">
-  <link rel="stylesheet" href="insights.css">
+  <link rel="stylesheet" href="insights.css?v=2">
+  <link rel="stylesheet" href="gauge.css">
   <link rel="stylesheet" href="recap.css">
   <link rel="stylesheet" href="countdown.css">
-  <script type="module" src="app.mjs?v=10"></script>
+  <script type="module" src="app.mjs?v=11"></script>
 </head>
 <body>
   <header>
@@ -58,7 +59,13 @@
       </a>
       <section id="hero" aria-label="Таймер сброса лимитов Codex">
         <div class="scene"></div>
-        <div id="heroText"><h1>Лимиты Codex</h1><p>Проверяем расписание…</p></div>
+        <div id="heroText">
+          <div id="heroIntro"><h1>Лимиты Codex</h1><p>Проверяем расписание…</p></div>
+          <div class="instruments">
+            <div id="timerSlot"></div>
+            <button type="button" id="gauge" aria-label="Обновить шанс сброса за 24 часа"></button>
+          </div>
+        </div>
       </section>
       <section class="desktop-app" aria-labelledby="desktop-title">
         <svg class="desktop-icon" width="52" height="52" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">
@@ -89,8 +96,6 @@
         <div class="days" id="days"></div>
         <button id="expandWeek" aria-expanded="false" aria-controls="days"><i data-icon="calendar"></i>Все 7 дней</button>
       </section>
-      <div id="likelihood"></div>
-      <section id="mine" aria-label="Личное расписание"></section>
     </div>
     <section id="historyPage" hidden>
       <h1>История сбросов</h1>
@@ -134,30 +139,22 @@
     <p class="fine">Светлая с 06:00, тёмная с 19:00.</p>
     <button class="primary" id="applyZone">Применить</button>
   </dialog>
-  <dialog id="settings" aria-labelledby="settingTitle">
-    <button class="dismiss" aria-label="Закрыть" data-close><i data-icon="close"></i></button>
-    <h2 id="settingTitle">Мои сбросы Codex</h2>
-    <p>Укажите ближайший сброс из <a href="https://chatgpt.com/codex/settings/usage" target="_blank" rel="noopener">раздела «Использование»</a> или команды <code>/status</code> в Codex. Часовой пояс — <strong id="formZone"></strong>.</p>
-    <form id="personal">
-      <label>Еженедельный сброс<input id="week" type="datetime-local"></label>
-      <label>Пятичасовой сброс <small>если есть</small><input id="short" type="datetime-local"></label>
-      <p class="fine">После недельного сброса покажем предварительную дату через 7 дней. Пятичасовой таймер действует один раз.</p>
-      <p id="formError" role="alert"></p>
-      <div class="actions"><button type="button" class="reset" id="removeDates">Очистить</button><button type="submit" class="primary">Сохранить</button></div>
-    </form>
-    <div class="privacy"><i data-icon="lock"></i> Даты хранятся только в этом браузере</div>
-  </dialog>
   <dialog id="about" aria-labelledby="aboutTitle">
     <button class="dismiss" aria-label="Закрыть" data-close><i data-icon="close"></i></button>
     <h2 id="aboutTitle">Как это работает</h2>
     <p>GitHub Actions по расписанию проверяет публичные посты Тибо, OpenAI Developers и OpenAI в X через RSS-ленту ruf.st. Проверки могут задерживаться, а отдельные посты — не попасть в ленту.</p>
+    <h3>Спидометр на 24 часа</h3>
+    <p>Показывает примерный шанс внепланового сброса хотя бы для одного тарифа в ближайшие 24 часа. Ваш недельный таймер на оценку не влияет. Нажмите на шкалу, чтобы загрузить последнюю сводку и пересчитать процент.</p>
+    <p>Анонсу со сроком даём 90%, намёку с датой — 50%. Если источник недоступен или с проверки прошло три часа и больше, оценки снижаются до 70% и 35%.</p>
+    <p>Без этих сигналов считаем, как часто встречались сбросы за последние 7–28 суток. Сглаживаем результат и округляем с шагом в 5 процентных пунктов. Это ориентир Reset Radar. Пока данных мало, показываем прочерк.</p>
+    <h3>Календарь</h3>
     <div class="legend" id="legend"></div>
     <p>Когда срок анонса проходит, таймер переключается на недельный лимит или следующий анонс. Время указано для вашего города.</p>
     <p>Недельный таймер берёт дату из личного расписания. Если её нет, после общего сброса показываем ориентир на семь дней. Реальный срок в Codex может отличаться.</p>
     <h3>Последние 10 секунд</h3>
     <p>Оставьте вкладку открытой. За 10 секунд до объявленного срока или личного сброса появится большой таймер. Для приблизительных дат он не включается.</p>
     <h3>Обычные сбросы</h3>
-    <p>У каждого аккаунта своё расписание. Добавьте недельный или пятичасовой сброс вручную. На компьютере с Codex можно также запустить <a href="https://github.com/Koffelov/reset-radar/blob/main/open_radar.pyw" target="_blank" rel="noopener">open_radar.pyw</a> для обновления дат.</p>
+    <p>У каждого аккаунта своё расписание. Чтобы обновить даты из Codex на этом компьютере, запустите <a href="https://github.com/Koffelov/reset-radar/blob/main/open_radar.pyw" target="_blank" rel="noopener">open_radar.pyw</a>. Даты хранятся в этом браузере.</p>
     <h3>Сколько человек ждут сброса</h3>
     <p>Считаем браузеры с открытой на экране страницей прогноза, включая ваш. Вкладки одного профиля считаются один раз. Число приблизительное и может меняться с задержкой до минуты.</p>
     <label class="pref"><input id="presenceEnabled" type="checkbox" checked>Участвовать в счётчике</label>
@@ -168,7 +165,7 @@
     <h3>Пока вас не было</h3>
     <p>После первого посещения здесь сохраняются новые сообщения о сбросах и изменения личных таймеров. История остаётся в этом браузере. Точный остаток квот доступен только локальному Codex.</p>
     <p class="fine">Reset Radar не связан с OpenAI или X. Прогнозы могут быть неточными. <a href="terms.html">Условия и данные</a></p>
-    <button class="primary" data-open="settings">Моё расписание</button>
+    <button type="button" class="adjust" id="removeDates" hidden>Удалить личные даты с устройства</button>
   </dialog>
   <dialog id="finale" aria-labelledby="finalTitle">
     <div id="stage">
