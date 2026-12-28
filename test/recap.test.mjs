@@ -19,7 +19,9 @@ test("the first successful feed seeds an empty journal, even after an outage",()
   assert.deepEqual(state.items,[]);
   updateRecap(state,null,{},now+1);
   updateRecap(state,feed(now+2,post(1),post(2,"done")),{},now+2);
-  assert.equal(state.items[0].kind,"done");
+  assert.deepEqual(state.items,[]);
+  updateRecap(state,feed(now+3,post(1),post(2,"done"),post(5,"quota")),{},now+3);
+  assert.equal(state.items[0].kind,"quota");
   assert.equal(state.items[0].unread,true);
   state.items[0].unread=false;
   const again=restart(state);
@@ -29,20 +31,20 @@ test("the first successful feed seeds an empty journal, even after an outage",()
   assert.equal(again.items[0].unread,false);
 });
 
-test("one post may confirm a reset and announce the next one, then change its deadline",()=>{
+test("the recap keeps the next announcement and skips the separate confirmation",()=>{
   const state=restore(null);
   updateRecap(state,feed(now),{},now);
   const event=post(2);
   event.events.push(post(2,"done").events[0]);
   updateRecap(state,feed(now+1,event),{},now+1);
-  assert.deepEqual(state.items.map(x=>x.kind),["announced","done"]);
+  assert.deepEqual(state.items.map(x=>x.kind),["announced"]);
   event.events[0].at=iso(now+5000000);
   updateRecap(state,feed(now+2,event,post(3,"cancelled")),{},now+2);
   assert.equal(state.items[0].kind,"changed");
   assert.equal(state.items[0].deadline,now+5000000);
   assert.equal(state.items[1].kind,"cancelled");
   updateRecap(state,feed(now+3,post(3,"cancelled"),event),{},now+3);
-  assert.equal(state.items.length,4);
+  assert.equal(state.items.length,3);
 });
 
 test("a missed personal timer is reported once and is not a confirmed reset",()=>{

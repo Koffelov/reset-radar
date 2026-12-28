@@ -1,13 +1,13 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import {icon, pixel} from "./art.mjs";
-import {forecast, parts, localTime, plus, day, HOUR, DAY, personal} from "./forecast.mjs";
-import {timerMarkup, drawTime} from "./timer.mjs";
+import {forecast, parts, localTime, plus, day, HOUR, DAY, personal, mainTimer} from "./forecast.mjs?v=2";
+import {timerMarkup, weekMarkup, drawTime} from "./timer.mjs?v=2";
 import {animateDigits} from "./transitions.mjs";
-import {mountFinale, timeLeft} from "./countdown.mjs";
-import {renderHistory, renderLikelihood} from "./insights.mjs";
+import {mountFinale, timeLeft} from "./countdown.mjs?v=2";
+import {renderHistory, renderLikelihood} from "./insights.mjs?v=2";
 import {watchPresence} from "./presence.mjs?v=2";
-import {createRecap} from "./recap.mjs";
-import {renderRecap} from "./recap-view.mjs";
+import {createRecap} from "./recap.mjs?v=2";
+import {renderRecap} from "./recap-view.mjs?v=2";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -18,7 +18,7 @@ const authors = {
 };
 const labels = {
   done: "Состоялся", announced: "Анонсирован", hint:"Возможен",
-  quiet:"Нет данных", elapsed:"Ждём ответ", cancelled:"Снят"
+  quiet:"Нет данных", elapsed:"Срок прошёл", cancelled:"Снят"
 };
 const zones = {
   "Europe/Kaliningrad":"Калининград", "Europe/Moscow":"Москва", "Europe/Samara":"Самара",
@@ -37,7 +37,7 @@ const save = (k,v) => { try { localStorage.setItem("radar."+k,v); } catch { toas
 let zone = allowed.has(read("zone")) ? read("zone") : device;
 let settings = {week: Number(read("week")) || 0, short: Number(read("short")) || 0};
 let report = {posts:[],sources:{}}, model, times, lastDay, lastMinute, active = "all", toastId, loading = false;
-let lastCheck = 0;
+let lastCheck = 0, heroTarget;
 const finale=mountFinale();
 const recap=createRecap();
 let feedOffline=false;
@@ -45,6 +45,10 @@ const date = (ms, options = {day:"numeric",month:"long"}, z=zone) =>
   new Intl.DateTimeFormat("ru-RU",{...options,timeZone:z}).format(ms);
 const clock = ms => parts(ms, zone).substring(11);
 const stamp = ms => date(ms) + ", " + clock(ms);
+function timerStamp(timer) {
+  const seconds=new Date(timer.time).getUTCSeconds();
+  return stamp(timer.time)+(seconds && !timer.estimated ? ":"+String(seconds).padStart(2,"0") : "");
+}
 const offset = (z, ms=Date.now()) => new Intl.DateTimeFormat("en",{timeZone:z,timeZoneName:"shortOffset"})
   .formatToParts(ms).find(x=>x.type==="timeZoneName").value.replace("GMT","UTC");
 const link = (post, text="Пост в X") => `<a class="source" href="https://x.com/${esc(post.author)}/status/${esc(post.id)}" target="_blank" rel="noopener">${text} ${icon("arrow",15)}</a>`;
@@ -146,11 +150,18 @@ watchPresence(value => {
   audience.title = value === null ? "Счётчик временно недоступен" : "Сколько браузеров сейчас показывают прогноз, включая ваш. Число приблизительное.";
 });
 function hero(now) {
-  const {next,today,waiting,latest} = model;
-  const target=next && day(next.time,zone);
-  const title=target===today ? "сегодня" : target===plus(today,1) ? "завтра" : next ? date(next.time) : "";
+  const {today,latest} = model;
+  const next=mainTimer(model,times,now);
+  heroTarget=next;
   let body, label="Лимиты Codex";
-  if(next) {
+  if(next?.key==="week") {
+    label=next.estimated ? "Codex · Оценка" : "Мой лимит Codex";
+    body=`<h1 class="weekly-title">Недельный <em>сброс</em></h1>
+      <p class="when">${icon("calendar",20)} ${timerStamp(next)} <span>·</span> ${offset(zone,next.time)}</p>
+      <div id="count" class="weekly" role="timer" aria-label="До недельного сброса">${weekMarkup}</div>`;
+  } else if(next) {
+    const target=day(next.time,zone);
+    const title=target===today ? "сегодня" : target===plus(today,1) ? "завтра" : date(next.time);
     label += next.plan ? " · "+esc(next.plan) : " · Анонс";
     body=`<h1>Ресет <em>${title}</em></h1>
       <p class="when">${icon("calendar",20)} ${date(next.time)}, до ${clock(next.time)} <span>·</span> ${offset(zone,next.time)}</p>
@@ -160,7 +171,6 @@ function hero(now) {
   } else {
     let title="Пока без анонса", copy="Команда OpenAI пока не назвала дату следующего сброса.";
     if (!report.attempted) { title="Нет свежих данных"; copy="Попробуйте обновить сводку. Личный календарь доступен и без неё."; }
-    else if (waiting) { title="Ждём подтверждения"; copy=`Сброс ожидался к ${clock(waiting.time)} ${date(waiting.time)}. Сообщения о результате пока нет.`; }
     else if(latest?.kind==="done") { title="Ресет состоялся"; copy=latest.summary+" Нового срока пока нет."; }
     else if(latest?.kind==="hint") { title="Ресет возможен"; copy=latest.summary; }
     else if(latest?.kind==="cancelled") { title="Планы изменились"; copy=latest.summary; }
@@ -176,23 +186,22 @@ function showPixels(el, previous) {
 }
 function updateTimer(now) {
   const count = $("count");
-  if (!model?.next || !count) return;
+  if (!heroTarget || !count) return;
   const animate = !reducedMotion.matches && !$("forecastPage").hidden && !$("finale").open;
-  drawTime(count,timeLeft(model.next.time,now),animate ? showPixels : undefined);
+  drawTime(count,timeLeft(heroTarget.time,now),animate ? showPixels : undefined);
 }
 function relative(ms, now) {
-  const n=Math.max(1,Math.ceil((ms-now)/60000));
+  const n=Math.max(1,Math.floor((ms-now)/60000));
   const d=Math.floor(n/1440), h=Math.floor(n%1440/60);
   if(d) return "через "+d+" д."+(h?" "+h+" ч.":"");
   return "через "+(h ? h+" ч." : "")+(n%60 ? (h?" ":"")+(n%60)+" мин." : "");
 }
 function mine(now) {
-  times=personal(settings,now);
   const items=times.map(t=>`<div class="personal-item"><div class="mini">${icon(t.key==="week"?"refresh":"clock",21)}</div>
     <div><h3>${t.label}${t.estimated ? ' <small>оценка</small>' : ''}</h3>
-    <p>${stamp(t.time)} <span>· ${relative(t.time,now)}</span></p></div></div>`).join("");
+    <p>${timerStamp(t)} <span>· ${relative(t.time,now)}</span></p></div></div>`).join("");
   $("mine").innerHTML=(items || `<div class="personal-item"><div class="mini">${icon("refresh",21)}</div>
-    <div><h3>Еженедельный сброс</h3><p>Добавьте своё расписание Codex</p></div></div>`) +
+    <div><h3>Еженедельный сброс</h3><p>${heroTarget?.publicEstimate ? "Отсчёт от общего сброса. Для точного таймера укажите дату из Codex." : "Добавьте своё расписание Codex"}</p></div></div>`) +
     `<button data-open="settings" class="adjust">${icon(times.length ? "edit" : "plus",17)} ${times.length ? "Изменить" : "Настроить"}</button>`;
 }
 const shortMonths = ["янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"];
@@ -219,7 +228,7 @@ function details(key) {
   let title=date(Date.parse(key),{weekday:"long",day:"numeric",month:"long"},"UTC");
   $("detail").innerHTML=`<h2 id="dayTitle">${title[0].toUpperCase()+title.slice(1)}</h2>` +
     items.map(e=>`<div class="explain"><div>${pixel(e.kind)}</div><div><h3>${labels[e.kind]}${e.kind==="announced"?" · до "+clock(e.time):""}</h3>
-      <p>${e.kind==="elapsed"?"Срок прошёл. Подтверждения выполнения пока нет.":esc(e.summary)}</p>
+      <p>${e.kind==="elapsed"?"Сброс планировали провести до "+clock(e.time)+".":esc(e.summary)}</p>
       ${e.window ? '<p>Возможное окно по местному времени — с '+stamp(Date.parse(e.window[0]))+' до '+stamp(Date.parse(e.window[1]))+'.</p>' : ''}
       ${link(e.post,"Открыть пост")}</div></div>`).join("") +
     (!items.length ? '<p>На этот день пока нет публичного анонса. Это не исключает внеплановый сброс.</p>' : "") +
@@ -257,11 +266,11 @@ function sources(now) {
     return `<a href="https://x.com/${handle}" target="_blank" rel="noopener" title="${esc(desc)}">
       ${avatar(handle)}<div><b>${authors[handle][0]}</b><span>@${handle}</span></div>
       <i class="state ${ok?"ok":""}" aria-label="${ok?"Доступен":"Задержка"}"></i>${icon("arrow",16)}</a>`;
-  }).join("") + '<p>Проверяем посты примерно раз в час</p>';
+  }).join("") + '<p>Автопроверка в GitHub Actions</p>';
   const last = Date.parse(report.attempted);
   const stale=list.filter(handle=>!report.sources[handle]?.ok);
   $("checked").textContent=last ? "Проверено "+(day(last,zone)===day(now,zone)?"в "+clock(last):stamp(last)) : "Обновить";
-  const issue=!last ? "Сводка недоступна. Попробуйте обновить данные." :
+  const issue=!last ? (loading ? "" : "Сводка недоступна. Попробуйте обновить данные.") :
     now-last>3*HOUR ? `Последняя проверка — ${stamp(last)}. Новая сводка задерживается. Через минуту проверим снова.` :
     stale.length ? "Не удалось обновить "+stale.map(h=>"@"+h).join(", ")+". Сохранены предыдущие данные." : "";
   $("warning").textContent=issue;
@@ -299,6 +308,7 @@ function render() {
   lastMinute=Math.floor(now/60000);
   lastDay=model.today;
   showZone();
+  times=personal(settings,now);
   hero(now);
   mine(now);
   finale.sync(now,model.next,times);
@@ -342,10 +352,10 @@ function tick() {
   const delayed=report.attempted && now-Date.parse(report.attempted)>3*HOUR;
   if (now-lastCheck>(delayed ? 1 : 5)*60000) refresh();
   if(!model) {
-    finale.sync(now,null,personal(settings,now));
+    if (settings.week || settings.short) render();
     return;
   }
-  if (model.next?.time<=now || day(now,zone)!==lastDay || times.some(t=>t.time<=now)) render();
+  if (heroTarget?.time<=now || model.next?.time<=now || day(now,zone)!==lastDay || times.some(t=>t.time<=now)) render();
   else if (Math.floor(now/60000)!==lastMinute) {
     const previous = lastMinute*60000;
     lastMinute=Math.floor(now/60000);
@@ -367,7 +377,7 @@ function menu(show) {
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 $("legend").innerHTML=[
   ["announced","Анонсирован","В посте указан срок. Таймер отсчитывает время до него."],
-  ["done","Состоялся","Автор подтвердил сброс. Проверьте, о каком тарифе идёт речь."],
+  ["done","Состоялся","Автор сообщил о сбросе. Проверьте, о каком тарифе идёт речь."],
   ["hint","Возможен","В посте есть намёк на сброс или продолжение серии. Точное время неизвестно."],
   ["quiet","Нет данных","Постов с указанием на этот день пока нет."]
 ].map(([kind,title,desc])=>`<div class="explain"><div>${pixel(kind)}</div><div><h3>${title}</h3><p>${desc}</p></div></div>`).join("");

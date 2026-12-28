@@ -494,3 +494,14 @@ h1.long{font-size:clamp(35px,3.65vw,49px)}
   .profile-bar{width:calc(100% - 20px)}
   .profile-bar .brand img{display:none}
 }
+.weekly-title{font-size:clamp(37px,4.35vw,57px)}
+@media(max-width:760px){
+  .weekly-title{font-size:35px}
+}
+@media(max-width:600px){
+  .weekly-title{font-size:clamp(27px,8.35vw,43px)}
+  #count.weekly{gap:clamp(4px,1.35vw,8px);--digit-size:clamp(39px,11.8vw,52px)}
+  #count.weekly .tile{width:clamp(53px,18vw,75px);min-width:0;padding-inline:2px}
+  #count.weekly .colon{height:15px}
+  #count.weekly .colon::before,#count.weekly .colon::after{width:4px;height:4px}
+}

@@ -38,6 +38,42 @@ def outage(handle):
 
 
 class RefreshTests(unittest.TestCase):
+    def test_deadline_crossing_bypasses_the_normal_wait_only_once(self):
+        deadline = NOW + timedelta(minutes=10)
+        sources = {h: {"ok": True, "checked": update.iso(NOW)} for h in update.HANDLES}
+        event = {"kind": "announced", "at": update.iso(deadline)}
+        report = {"sources": sources, "posts": [{"author": TIBO, "events": [event]}]}
+        self.assertFalse(update.refresh_due(report, NOW))
+        self.assertTrue(update.refresh_due(report, deadline))
+        sources[TIBO]["checked"] = update.iso(deadline)
+        self.assertFalse(update.refresh_due(report, deadline + timedelta(minutes=1)))
+        sources[TIBO]["checked"] = update.iso(NOW)
+        event["kind"] = "hint"
+        self.assertFalse(update.refresh_due(report, deadline))
+
+    def test_reviewed_reply_survives_missing_rss_without_faking_a_feed_check(self):
+        then = datetime(2026, 12, 28, 0, 4, 56, tzinfo=UTC)
+        self.assertEqual(list(update.reviewed_posts(then - timedelta(seconds=1))), [])
+        with redirect_stdout(io.StringIO()):
+            report = update.refresh(BASE, then, outage)
+            self.assertEqual(update.refresh(report, then, outage), report)
+        reply = report["posts"][0]
+        self.assertEqual(reply["id"], "2137338978378641753")
+        self.assertEqual(reply["published"], "2026-12-28T00:04:56Z")
+        event, = reply["events"]
+        self.assertEqual((event["kind"], event["at"], event["plan"]),
+                         ("done", "2026-12-28T00:00:00Z", ""))
+        self.assertFalse(report["sources"][TIBO]["ok"])
+        self.assertEqual(report["sources"][TIBO]["checked"], LATEST)
+        report["sources"] = {h: {"ok": True, "checked": update.iso(then)} for h in update.HANDLES}
+        self.assertFalse(update.refresh_due(report, then))
+        self.assertTrue(update.refresh_due({**report, "posts": BASE["posts"]}, then))
+        with patch.object(update, "EXCLUDED_IDS", {reply["id"]}):
+            self.assertEqual(list(update.reviewed_posts(then)), [])
+        with redirect_stdout(io.StringIO()):
+            expired = update.refresh(report, then + timedelta(days=91), outage)
+        self.assertEqual(expired["posts"], [])
+
     def test_schedule_skips_only_recent_successful_checks(self):
         sources = {h: {"ok": True, "checked": update.iso(NOW)} for h in update.HANDLES}
         report = {"sources": sources}
@@ -54,8 +90,11 @@ class RefreshTests(unittest.TestCase):
     @patch.object(update, "refresh")
     @patch.object(update, "previous")
     def test_skipped_schedule_never_writes_or_fetches_feeds(self, previous, fetch, snapshot):
-        stamp = update.iso(datetime.now(UTC))
-        previous.return_value = {"sources": {h: {"ok": True, "checked": stamp} for h in update.HANDLES}}
+        now = datetime.now(UTC)
+        previous.return_value = {
+            "sources": {h: {"ok": True, "checked": update.iso(now)} for h in update.HANDLES},
+            "posts": list(update.reviewed_posts(now)),
+        }
         with patch("sys.argv", ["update", "--resume", "--if-due"]), redirect_stdout(io.StringIO()):
             update.main()
         fetch.assert_not_called()

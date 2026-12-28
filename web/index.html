@@ -18,12 +18,12 @@
   <script src="theme.js?v=3"></script>
   <link rel="preload" href="assets/jersey10-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/russoone-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
   <link rel="stylesheet" href="scene.css">
   <link rel="stylesheet" href="insights.css">
   <link rel="stylesheet" href="recap.css">
   <link rel="stylesheet" href="countdown.css">
-  <script type="module" src="app.mjs?v=9"></script>
+  <script type="module" src="app.mjs?v=10"></script>
 </head>
 <body>
   <header>
@@ -56,7 +56,7 @@
         <span><strong>Пока вас не было</strong><span id="recapHighlight"></span></span>
         <span class="open-recap">Посмотреть <i data-icon="right"></i></span>
       </a>
-      <section id="hero" aria-label="Ближайший внеплановый сброс">
+      <section id="hero" aria-label="Таймер сброса лимитов Codex">
         <div class="scene"></div>
         <div id="heroText"><h1>Лимиты Codex</h1><p>Проверяем расписание…</p></div>
       </section>
@@ -94,7 +94,7 @@
     </div>
     <section id="historyPage" hidden>
       <h1>История сбросов</h1>
-      <p>Подтверждения и анонсы за последние 90 дней. Для выполненных сбросов указано время публикации.</p>
+      <p>Сбросы и анонсы за последние 90 дней. Рядом с каждым постом указано время публикации.</p>
       <div id="resetHistory"></div>
       <div class="filters" id="filters">
         <button data-kind="all" aria-pressed="true">Все</button>
@@ -150,9 +150,10 @@
   <dialog id="about" aria-labelledby="aboutTitle">
     <button class="dismiss" aria-label="Закрыть" data-close><i data-icon="close"></i></button>
     <h2 id="aboutTitle">Как это работает</h2>
-    <p>Примерно раз в час GitHub Actions проверяет публичные посты Тибо, OpenAI Developers и OpenAI в X через RSS-ленту ruf.st. Из-за задержек и особенностей автоматического разбора некоторые посты могут не попасть в ленту.</p>
+    <p>GitHub Actions по расписанию проверяет публичные посты Тибо, OpenAI Developers и OpenAI в X через RSS-ленту ruf.st. Проверки могут задерживаться, а отдельные посты — не попасть в ленту.</p>
     <div class="legend" id="legend"></div>
-    <p>Если время уже вышло, ждём нового поста о результате. Сроки из постов переводятся из часового пояса автора в выбранный вами.</p>
+    <p>Когда срок анонса проходит, таймер переключается на недельный лимит или следующий анонс. Время указано для вашего города.</p>
+    <p>Недельный таймер берёт дату из личного расписания. Если её нет, после общего сброса показываем ориентир на семь дней. Реальный срок в Codex может отличаться.</p>
     <h3>Последние 10 секунд</h3>
     <p>Оставьте вкладку открытой. За 10 секунд до объявленного срока или личного сброса появится большой таймер. Для приблизительных дат он не включается.</p>
     <h3>Обычные сбросы</h3>

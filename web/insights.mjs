@@ -1,5 +1,5 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
-import {forecast, HOUR, parts, plus} from "./forecast.mjs";
+import {forecast, HOUR, parts, plus} from "./forecast.mjs?v=2";
 import {icon, pixel} from "./art.mjs";
 
 const dateFormat = options => new Intl.DateTimeFormat("ru-RU", {timeZone:"UTC", ...options});
@@ -7,7 +7,7 @@ const dayLabel = dateFormat({day:"numeric", month:"long"});
 const monthLabel = dateFormat({month:"long"});
 const shortDay = dateFormat({day:"numeric", month:"short"});
 const plurals = new Intl.PluralRules("ru-RU");
-const caption = {done:"Сброс подтверждён", announced:"Объявлен сброс", elapsed:"Срок прошёл",
+const caption = {done:"Сброс состоялся", announced:"Объявлен сброс", elapsed:"Срок анонса прошёл",
   cancelled:"Сброс отменён", hint:"Сброс возможен", quiet:"Недостаточно данных"};
 const esc = value => String(value ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 const clock = (ms,zone) => parts(ms,zone).slice(11);
@@ -38,7 +38,6 @@ export function likelihoodModel(report, zone, now) {
 function eventLine(e,zone) {
   if (e.kind === "announced") return `до ${clock(e.time,zone)}`;
   if (e.kind === "done") return `пост в ${clock(e.reported,zone)}`;
-  if (e.kind === "elapsed") return "подтверждения пока нет";
   return "";
 }
 
@@ -52,7 +51,7 @@ function signal(level) {
 
 function eventView(e, zone, outlook) {
   const line = [e.plan, eventLine(e,zone)].filter(Boolean).map(esc).join(" · ");
-  const text = e.kind === "elapsed" ? `Анонсированный срок — ${clock(e.time,zone)}. Выполнение сброса не подтверждено.` : e.summary;
+  const text = e.kind === "elapsed" ? `Сброс планировали провести до ${clock(e.time,zone)}.` : e.summary;
   const indicator = outlook && ["announced","hint"].includes(e.kind) ? signal(outlook.level) : pixel(e.kind);
   return `<div class="rr-event" data-status="${e.kind}">
     ${indicator}
@@ -129,7 +128,7 @@ export function historyModel(report, zone, now, requested) {
   return {today, first, last, selected, cells, confirmed, previousDate, nextDate, events:tracked.get(selected) || []};
 }
 
-const legend = {done:"Подтверждён", announced:"Анонс", elapsed:"Срок прошёл", cancelled:"Отмена"};
+const legend = {done:"Состоялся", announced:"Анонс", elapsed:"Срок прошёл", cancelled:"Отмена"};
 const mark = kind => `<i data-status="${kind}" aria-hidden="true"></i>`;
 function calendarCell({key,kinds,disabled}, model) {
   const label = [dayLabel.format(Date.parse(key)), ...kinds.map(k=>legend[k])].join(", ");
@@ -165,8 +164,8 @@ export function renderHistory(root, report, zone, now) {
       <button data-date="${model.today}" ${model.today===selected?"disabled":""}>${icon("calendar",16)} Сегодня</button>
     </div>
     <div>${events.length ? events.map(e=>eventView(e,zone)).join("") :
-      `<div class="rr-event">${pixel("quiet")}<div><h3>Нет записей</h3><p>В доступных постах нет подтверждений или анонсов на этот день.</p></div></div>`}</div>
-    <div class="rr-total"><strong>${confirmed}</strong><div>${unit} с подтверждённым сбросом<p>За месяц по найденным постам в X.</p></div></div>
+      `<div class="rr-event">${pixel("quiet")}<div><h3>Нет записей</h3><p>На этот день нет сообщений о сбросах или анонсов.</p></div></div>`}</div>
+    <div class="rr-total"><strong>${confirmed}</strong><div>${unit} со сбросом<p>За месяц по найденным постам в X.</p></div></div>
   </div>`;
   function select(key) {
     if (!key || key===selected && root.dataset.selected===key) return;

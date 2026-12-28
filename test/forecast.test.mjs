@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {timeLeft, imminent} from "../web/countdown.mjs";
-import { DAY, HOUR, day, forecast, localTime, parts, personal, plus } from "../web/forecast.mjs";
+import { DAY, HOUR, day, forecast, localTime, parts, personal, plus, mainTimer } from "../web/forecast.mjs";
+import {drawTime} from "../web/timer.mjs";
 
 const now = Date.parse("2026-12-27T02:39:00Z");
 const deadline = Date.parse("2026-12-28T00:00:00Z");
@@ -64,7 +65,6 @@ test("the same California deadline moves to the correct day and hour for each vi
     assert.equal(localTime(expected, zone), deadline);
     assert.equal(result.days.get(plus(today, 1))[0].kind, "announced");
     assert.equal(result.days.get(today)[0].plan, "Plus");
-    assert.equal(result.waiting, undefined);
   }
 });
 
@@ -103,17 +103,55 @@ test("weekly timer only becomes an estimate after reaching the entered time", ()
   assert.equal(settings.week, now);
 });
 
-test("passing a deadline is distinct from confirmation, and waiting lasts less than a day", () => {
+test("the public deadline gives way to the weekly timer immediately", () => {
   assert.equal(selected(announcements, deadline - 1).next.kind, "announced");
   const elapsed = selected(announcements, deadline);
   assert.equal(elapsed.next, undefined);
-  assert.equal(elapsed.waiting.time, deadline);
+  const timers = personal({week:deadline + 4*DAY}, deadline);
+  assert.equal(mainTimer(elapsed,timers,deadline),timers[0]);
   assert.equal(elapsed.days.get("2026-12-28")[0].kind, "elapsed");
-  assert.equal(selected(announcements, deadline + DAY - 1).waiting.time, deadline);
-  assert.equal(selected(announcements, deadline + DAY).waiting, undefined);
   const confirmed = selected([...announcements, post("done", deadline + HOUR, event("done"))], deadline + HOUR);
-  assert.equal(confirmed.waiting, undefined);
   assert.deepEqual(confirmed.days.get("2026-12-28").map(e => e.kind), ["done"]);
+});
+
+test("a general reset provides one approximate week based on the event, never a private date", () => {
+  const at = deadline + HOUR;
+  const model = selected([post("general", at, event("done",deadline))], at);
+  const target = mainTimer(model, [], at);
+  assert.equal(target.time, deadline + 7*DAY);
+  assert.equal(parts(target.time,east),"2027-01-04T10:00");
+  assert.equal(target.estimated,true);
+  assert.equal(imminent(target.time-3000,model.next,[]),null);
+  assert.equal(mainTimer(model,[],target.time),null);
+  const week = personal({week:at+6*DAY},at);
+  assert.equal(mainTimer(model,week,at),week[0]);
+  for (const e of [event("done",deadline,"Plus"),event("announced",deadline),event("hint")]) {
+    assert.equal(mainTimer(selected([post("other",at,e)],at),[],at),null);
+  }
+});
+
+test("an earlier announcement takes the main timer without erasing the weekly deadline", () => {
+  const model = selected(announcements);
+  const week = personal({week:deadline + DAY}, now);
+  assert.equal(mainTimer(model,week,now),model.next);
+  assert.equal(week[0].time,deadline + DAY);
+  const earlier = personal({week:deadline - HOUR}, now);
+  assert.equal(mainTimer(model,earlier,now),earlier[0]);
+});
+
+test("weekly digits split days and hours, short countdowns still show total hours", () => {
+  const nodes=Array.from({length:4},()=>({dataset:{},nextElementSibling:{}}));
+  const container={querySelectorAll:()=>nodes};
+  drawTime(container,7*86400-1);
+  assert.deepEqual(nodes.map(n=>n.textContent),["06","23","59","59"]);
+  assert.deepEqual(nodes.map(n=>n.nextElementSibling.textContent),["дней","часа","минут","секунд"]);
+  drawTime(container,86400);
+  assert.equal(nodes[0].nextElementSibling.textContent,"день");
+  drawTime(container,2*86400);
+  assert.equal(nodes[0].nextElementSibling.textContent,"дня");
+  nodes.shift();
+  drawTime(container,2*86400);
+  assert.equal(nodes[0].textContent,"48");
 });
 
 test("a correction supersedes the earlier announcement and cancellation removes the timer", () => {
@@ -124,7 +162,6 @@ test("a correction supersedes the earlier announcement and cancellation removes 
   assert.equal(selected(changed).next.time, deadline + HOUR);
   const cancelled = selected([...changed, post("cancel", now, event("cancelled"))]);
   assert.equal(cancelled.next, undefined);
-  assert.equal(cancelled.waiting, undefined);
   assert.deepEqual(cancelled.days.get(day(deadline, "UTC")).map(e => e.kind), ["cancelled"]);
 });
 

@@ -1,7 +1,7 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 // The public feed and the browser's schedule may arrive at different times.
 const titles = {
-  done: "Сброс подтверждён", announced: "Новый анонс сброса",
+  announced: "Новый анонс сброса",
   cancelled: "Анонс отменён", hint: "Появился намёк на сброс",
   quota: "Объявлено изменение квоты Codex"
 };

@@ -38,10 +38,8 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          args=()
-          if [[ "$EVENT" != push ]] || curl -fsI https://koffelov.github.io/reset-radar/data.json > /dev/null; then
-            args+=(--resume)
-          fi
+          # Never replace the public archive with an older checkout on transient HTTP failures.
+          args=(--resume)
           if [[ "$EVENT" == schedule ]]; then
             args+=(--if-due)
           fi

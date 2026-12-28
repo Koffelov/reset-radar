@@ -53,7 +53,7 @@ export function forecast(posts, now, zone) {
         d.reported < e.reported && d.time > e.reported - 24 * HOUR &&
         (e.kind === "cancelled" || d.time < e.reported + 10 * HOUR));
       if (match) closed.add(match);
-      add({...e, time: e.kind === "cancelled" && match ? match.time : e.reported});
+      add({...e, time: e.kind === "cancelled" && match ? match.time : e.time ?? e.reported});
     } else if (e.kind === "hint" && e.time) add(e);
     else if (e.kind === "hint" && e.window) {
       const [start, end] = e.window.map(v => Date.parse(v));
@@ -78,9 +78,21 @@ export function forecast(posts, now, zone) {
   }
   const rank = {announced:0, done:1, elapsed:2, cancelled:3, hint:4};
   for (const list of days.values()) list.sort((a,b) => rank[a.kind]-rank[b.kind] || a.time-b.time);
-  const waiting = visible.findLast(d => d.time <= now && now - d.time < DAY);
+  const reset = events.find(e => e.kind === "done" && !e.plan && e.reported <= now && (e.time ?? e.reported) <= now);
   const latest = events.find(e => e.reported <= now && ["done","cancelled","hint"].includes(e.kind));
-  return {today, days, next, waiting, latest: latest && now - latest.reported < DAY ? latest : null};
+  return {today, days, next, reset, latest: latest && now - latest.reported < DAY ? latest : null};
+}
+
+export function mainTimer({next, reset}, timers, now) {
+  const week = timers.find(t => t.key === "week");
+  if (next && (!week || week.estimated || next.time <= week.time)) return next;
+  if (week) return week;
+  // Only one approximate cycle after a general reset. Never save it as an account limit.
+  if (reset) {
+    const time = (reset.time ?? reset.reported) + 7 * DAY;
+    if (time > now) return {key:"week", time, estimated:true, publicEstimate:true};
+  }
+  return null;
 }
 
 export function personal(settings, now) {

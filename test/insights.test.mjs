@@ -1,7 +1,7 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {historyModel, likelihoodModel} from "../web/insights.mjs";
+import {historyModel, likelihoodModel, renderHistory, renderLikelihood} from "../web/insights.mjs";
 import {plus, HOUR} from "../web/forecast.mjs";
 
 const now = Date.parse("2026-12-31T12:00Z");
@@ -43,6 +43,23 @@ test("Hints and a window straddling midnight never count as completed or announc
   assert.equal(history.events.length,0);
   assert.equal(history.nextDate,null);
   assert.equal(history.confirmed,0);
+});
+
+test("A passed deadline is archived without a pending state or a completed reset", () => {
+  const after = Date.parse(at) + 1;
+  const zone = "Asia/Vladivostok";
+  const snapshot = report(announced);
+  assert.equal(historyModel(snapshot,zone,after).confirmed,0);
+  for (const render of [renderLikelihood,renderHistory]) {
+    const root = {dataset:{}};
+    render(root,snapshot,zone,after);
+    assert.match(root.innerHTML,/Срок анонса прошёл/);
+    assert.match(root.innerHTML,/до 04:00/);
+    assert.doesNotMatch(root.innerHTML,/ждём|подтверж|сброс состоялся/iu);
+    render(root,report(post(at,{kind:"done",plan:"Plus"})),zone,after);
+    assert.match(root.innerHTML,/Сброс состоялся/);
+    assert.doesNotMatch(root.innerHTML,/ждём|подтверж/iu);
+  }
 });
 
 test("Only distinct local dates with confirmation posts are counted, including different plans on one day", () => {

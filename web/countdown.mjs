@@ -85,7 +85,7 @@ export function mountFinale() {
       stage.classList.add("zero");
       title.textContent=active.type==="preview"?"Демо завершено":"Время вышло";
       status.textContent=active.type==="preview" ? "Расписание не изменилось" :
-        active.type==="public" ? "Ждём подтверждения сброса" : "Проверьте лимиты в Codex";
+        active.type==="public" ? "Следим за новыми анонсами" : "Проверьте лимиты в Codex";
       burst();
     }
   }

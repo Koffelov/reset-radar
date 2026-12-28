@@ -16,8 +16,12 @@ AUTHORS = {"thsottiaux": "Тибо", "openaidevs": "OpenAI Developers", "openai"
 
 # Reviewed in context at https://x.com/thsottiaux/status/<id>. A deadline is
 # not a confirmation. In particular, a single post may refer to two resets.
-# (kind, UTC deadline or None, plan, summary)
+# (kind, UTC deadline or reset time if known, plan, summary)
 REVIEWED = {
+    "2137338978378641753": [
+        ("done", "2026-12-28T00:00:00Z", "",
+         "Тибо запустил сброс лимитов. По его словам, обновление занимает 10–15 минут."),
+    ],
     "2136995950824673692": [
         ("done", None, "Plus", "Тибо подтвердил, что после задержки лимиты Plus сброшены."),
         ("announced", "2026-12-28T00:00:00Z", "",
@@ -43,6 +47,10 @@ REVIEWED = {
         ("done", None, "", "Тибо подтвердил сброс лимитов к выходу GPT-6.3 Astra."),
     ],
 }
+
+# Some replies are missing from the public RSS feed. Only explicitly reviewed
+# omissions are added to the rolling archive without a matching RSS entry.
+BACKFILL_IDS = ("2137338978378641753",)
 
 _CLOCK = re.compile(
     r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(pst|pdt|pt|utc)\b"
@@ -169,7 +177,8 @@ def analyze(post: dict) -> list[dict]:
         raise ValueError("published must contain a UTC offset")
     if author == "thsottiaux" and post["id"] in REVIEWED:
         return [
-            dict(kind=kind, at=_iso(published) if kind == "done" else at, plan=plan, summary=summary)
+            dict(kind=kind, at=_iso(published) if kind == "done" and at is None else at,
+                 plan=plan, summary=summary)
             for kind, at, plan, summary in REVIEWED[post["id"]]
         ]
 

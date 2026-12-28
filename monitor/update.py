@@ -10,7 +10,7 @@ import time
 from urllib.request import urlopen
 
 from monitor.feeds import avatar_url, fetch
-from monitor.rules import analyze
+from monitor.rules import BACKFILL_IDS, analyze
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / "web/data.json"
 HANDLES = ("thsottiaux", "OpenAIDevs", "OpenAI")
@@ -22,6 +22,19 @@ EXCLUDED_IDS: frozenset[str] = frozenset()
 
 def iso(date):
     return date.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def reviewed_posts(now):
+    """Rebuild reviewed omissions from this revision, even on --resume."""
+    for post_id in BACKFILL_IDS:
+        if post_id in EXCLUDED_IDS:
+            continue
+        # Match the second-resolution timestamps produced by feeds._post().
+        seconds = ((int(post_id) >> 22) + 1288834974657) // 1000
+        published = datetime.fromtimestamp(seconds, UTC)
+        if now - timedelta(days=ROLLING_DAYS) <= published <= now:
+            post = {"id": post_id, "author": "thsottiaux", "published": iso(published)}
+            yield {**post, "events": analyze(post)}
 
 
 def previous():
@@ -76,6 +89,9 @@ def refresh(before, now, fetcher=fetch):
                     records[post["id"]] = {
                         field: post[field] for field in ("id", "author", "published")
                     } | {"events": events}
+    # This is an archive correction, not evidence that the RSS fetch succeeded.
+    for post in reviewed_posts(now):
+        records[post["id"]] = post
     return {
         "schema": 1, "attempted": stamp, "sources": sources,
         "posts": sorted(records.values(), key=lambda p: p["published"], reverse=True)[:120],
@@ -83,17 +99,33 @@ def refresh(before, now, fetcher=fetch):
 
 
 def refresh_due(report, now):
-    """Skip a redundant schedule slot only if all three checks are recent."""
+    """Recheck once after a deadline, even when the last poll was recent."""
+    posts = report.get("posts", [])
+    for post in reviewed_posts(now):
+        if post not in posts and (len(posts) < 120 or post["published"] >= posts[-1]["published"]):
+            return True
     for handle in HANDLES:
         source = report["sources"].get(handle)
         if not isinstance(source, dict) or source.get("ok") is not True:
             return True
         try:
-            age = now - datetime.fromisoformat(source["checked"])
+            checked = datetime.fromisoformat(source["checked"])
+            age = now - checked
         except (KeyError, ValueError, TypeError):
             return True
         if not timedelta(0) <= age < timedelta(minutes=50):
             return True
+        for post in posts:
+            if post.get("author") != handle:
+                continue
+            for event in post.get("events", []):
+                if event.get("kind") != "announced" or not event.get("at"):
+                    continue
+                try:
+                    if checked < datetime.fromisoformat(event["at"]) <= now:
+                        return True
+                except (TypeError, ValueError):
+                    continue
     return False
 
 
