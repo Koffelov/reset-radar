@@ -18,6 +18,10 @@ AUTHORS = {"thsottiaux": "Тибо", "openaidevs": "OpenAI Developers", "openai"
 # not a confirmation. In particular, a single post may refer to two resets.
 # (kind, UTC deadline or reset time if known, plan, summary)
 REVIEWED = {
+    "2137685978311720999": [
+        ("announced", "2026-12-29T00:00:00Z", "",
+         "Тибо объявил о предстоящем сбросе лимитов. Тарифы не указаны."),
+    ],
     "2137338978378641753": [
         ("done", "2026-12-28T00:00:00Z", "",
          "Тибо запустил сброс лимитов. По его словам, обновление занимает 10–15 минут."),
@@ -50,7 +54,8 @@ REVIEWED = {
 
 # Some replies are missing from the public RSS feed. Only explicitly reviewed
 # omissions are added to the rolling archive without a matching RSS entry.
-BACKFILL_IDS = ("2137338978378641753",)
+_TOMORROW_REPLY = "2137714741552595054"
+BACKFILL_IDS = ("2137338978378641753", "2137685978311720999", _TOMORROW_REPLY)
 
 _CLOCK = re.compile(
     r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(pst|pdt|pt|utc)\b"
@@ -71,13 +76,29 @@ _CANCELLED = re.compile(
 )
 _TENTATIVE = re.compile(
     r"\b(?:if|might|may|maybe|could|should|would|perhaps|hope(?! you)|considering|"
-    r"possibly|potentially|hoping|hopefully|thinking|probably|trying|aiming)\b"
+    r"possibly|potentially|hoping|hopefully|thinking|probably|trying|aiming|unless|assuming)\b"
 )
 _DONE = re.compile(
-    r"\breset (?:has |is |was |just |already )*(?:landed|done|complete[d]?|finished|live|shipped|rolled out)\b"
+    r"\breset (?:has |is |was |just |already |now )*(?:landed|done|complete[d]?|finished|live|"
+    r"shipped|rolled out|went live|gone live)\b"
     r"|\b(?:limits?|quotas?|usage) (?:have |has |been |were |are |just |now |already )+reset\b"
     r"|\b(?:we|i)(?:'ve| have)? (?:just |already )?reset (?:all |your |the |everyone's )*"
     r"(?:codex|usage|rate|limits?|quotas?)\b"
+)
+_RESET_NOW = re.compile(
+    r"(?:^|[.!]\s+)(?:(?:we|i)(?:'ve| have)? )?(?:just |already )?"
+    r"(?:pushed|shipped|triggered|launched|started) (?:a |the |another )?"
+    r"(?:(?:codex|limit|usage|rate|pro|plus) )*reset(?=$|[.!,:;]| (?:for|today|now)\b)"
+    r"|(?:^|[.!]\s+)(?:we(?:'re| are) |i(?:'m| am) )?resetting "
+    r"(?:(?:all|the|your|codex|usage|rate|pro|plus) )*(?:limits?|quotas?) (?:right )?now\b"
+)
+_FUTURE = re.compile(
+    r"\b(?:tomorrow|tonight|later|soon|scheduled|will|shall|planning|going to|next|"
+    r"in \d+|in a few|upcoming|expect(?:ed)?)\b|'ll\b"
+)
+_TOMORROW_PROMISE = re.compile(
+    r"(?:^|[.!]\s+)(?:we|i)(?: will|'ll) reset (?:(?:all|the|your|codex|usage|rate|limits?|quotas?) )*"
+    r"(?:again )?tomorrow(?=$|[.!,:;]| for\b)"
 )
 _INTENT = re.compile(
     r"\b(?:today|tomorrow|tonight|soon|will|let's|planning|scheduled|lands?|landing|coming|"
@@ -135,12 +156,21 @@ def _quota(text, author):
 
 
 def _plan(text):
-    return ", ".join(p for p in ("Plus", "Pro", "Business", "Enterprise", "Edu")
-                     if re.search(rf"\b{p.lower()}\b", text))
+    plans = [p for p in ("Plus", "Pro", "Business", "Enterprise", "Edu", "Free")
+             if re.search(rf"\b{p.lower()}\b", text)]
+    if re.search(r"\b(?:for go|go (?:only|users|plan|limits?|reset))\b", text):
+        plans.append("Go")
+    return ", ".join(plans)
 
 
 def _iso(instant):
     return instant.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _day_window(published, tomorrow):
+    date = published.astimezone(PACIFIC).date() + timedelta(days=int(tomorrow))
+    start = datetime.combine(date, datetime.min.time(), PACIFIC)
+    return [_iso(max(published, start)), _iso(start + timedelta(days=1))]
 
 
 def _deadline(text, published):
@@ -175,6 +205,9 @@ def analyze(post: dict) -> list[dict]:
     published = datetime.fromisoformat(post["published"])
     if published.tzinfo is None:
         raise ValueError("published must contain a UTC offset")
+    if author == "thsottiaux" and post["id"] == _TOMORROW_REPLY:
+        return [dict(kind="announced", at=None, plan="", window=_day_window(published, True),
+                     summary="Тибо объявил ещё один сброс на следующий день по времени Калифорнии. Точный час не указан.")]
     if author == "thsottiaux" and post["id"] in REVIEWED:
         return [
             dict(kind=kind, at=_iso(published) if kind == "done" and at is None else at,
@@ -205,6 +238,9 @@ def analyze(post: dict) -> list[dict]:
     if "?" in text or re.search(r"\b(?:can|will|could|would) (?:you|we|i)\b", text):
         return []
     plan = _plan(text)
+    if re.search(r"\b(?:except|excluding|subset|select(?:ed)? users|some users|test group|"
+                 r"saved|credits?|refunds?|manual(?:ly)?|team plan)\b", text):
+        return []
     subject = AUTHORS[author]
     scope = f" ({plan})" if plan else ""
     at = None
@@ -214,15 +250,21 @@ def analyze(post: dict) -> list[dict]:
         kind = "cancelled"
         action = "о переносе" if re.search(r"postponed|delayed", text) else "об отмене"
         summary = f"{subject} сообщает {action} сброса{scope}."
-    elif _DONE.search(text) and not _TENTATIVE.search(text) and "tomorrow" not in text:
+    elif ((_DONE.search(text) or _RESET_NOW.search(text))
+          and not _TENTATIVE.search(text) and not _FUTURE.search(text)
+          and not _OTHER_DATE.search(text) and not _deadline(text, published)):
         kind, at = "done", _iso(published)
-        summary = f"{subject} подтверждает сброс лимитов{scope}."
+        summary = f"{subject} сообщает о сбросе лимитов{scope}."
     elif _INTENT.search(text):
         if not _TENTATIVE.search(text):
             at = _deadline(text, published)
         if at:
             kind = "announced"
             summary = f"{subject} сообщает о предстоящем сбросе лимитов{scope}."
+        elif (_TOMORROW_PROMISE.search(text) and not _TENTATIVE.search(text)
+              and not _OTHER_DATE.search(text) and not re.search(r"\b(?:today|tonight)\b", text)):
+            return [dict(kind="announced", at=None, plan=plan, window=_day_window(published, True),
+                         summary=f"{subject} объявляет о сбросе{scope} на следующий день по времени Калифорнии. Точный час не указан.")]
         else:
             kind = "hint"
             summary = f"{subject} упоминает возможный сброс{scope}. Точный срок не подтверждён."
@@ -234,7 +276,5 @@ def analyze(post: dict) -> list[dict]:
         tomorrow = bool(re.search(r"\btomorrow\b", text))
         if today != tomorrow:
             # Keep the entire possible interval. Do not invent a local hour.
-            date = published.astimezone(PACIFIC).date() + timedelta(days=int(tomorrow))
-            start = datetime.combine(date, datetime.min.time(), PACIFIC)
-            event["window"] = [_iso(max(published, start)), _iso(start + timedelta(days=1))]
+            event["window"] = _day_window(published, tomorrow)
     return [event]

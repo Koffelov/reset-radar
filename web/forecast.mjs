@@ -31,7 +31,8 @@ export function forecast(posts, now, zone) {
   const events = posts.flatMap(post => post.events.map(event => ({
     ...event, post, time: event.at ? Date.parse(event.at) : null,
     reported: Date.parse(post.published)
-  }))).sort((a, b) => b.reported - a.reported);
+  }))).filter(e=>e.reported<=now && (e.kind!=="done" || (e.time ?? e.reported)<=now))
+    .sort((a, b) => b.reported - a.reported);
   const days = new Map();
   const today = day(now, zone);
   const add = (event) => {
@@ -39,9 +40,10 @@ export function forecast(posts, now, zone) {
     if (!days.has(key)) days.set(key, []);
     days.get(key).push(event);
   };
-  const deadlines = [], closed = new Set();
-  for (const e of [...events].reverse()) {
-    if (e.reported > now) continue;
+  const deadlines = [], closed = new Set(), windows = [];
+  // An announcement can precede the actual refill by hours.
+  const occurred = e => e.kind==="done" ? e.time ?? e.reported : e.reported;
+  for (const e of [...events].reverse().sort((a,b)=>occurred(a)-occurred(b))) {
     if (e.kind === "announced" && e.time) {
       // A newer announcement may correct an earlier deadline.
       for (const prev of deadlines) {
@@ -50,19 +52,28 @@ export function forecast(posts, now, zone) {
       deadlines.push(e);
     } else if (e.kind === "done" || e.kind === "cancelled") {
       const match = deadlines.findLast(d => !closed.has(d) && compatible(e, d) &&
-        d.reported < e.reported && d.time > e.reported - 24 * HOUR &&
-        (e.kind === "cancelled" || d.time < e.reported + 10 * HOUR));
+        d.reported < occurred(e) && d.time > occurred(e) - 24 * HOUR &&
+        (e.kind === "cancelled" || d.time < occurred(e) + 10 * HOUR));
       if (match) closed.add(match);
       add({...e, time: e.kind === "cancelled" && match ? match.time : e.time ?? e.reported});
     } else if (e.kind === "hint" && e.time) add(e);
-    else if (e.kind === "hint" && e.window) {
-      const [start, end] = e.window.map(v => Date.parse(v));
-      if (end > now) {
-        const from = Math.max(start, now);
-        add({...e, time:from});
-        if (day(from, zone) !== day(end-1, zone)) add({...e, time:end-1});
-      }
+    else if (["announced","hint"].includes(e.kind) && e.window) windows.push(e);
+  }
+  for (const e of windows) {
+    const [start, end] = e.window.map(v => Date.parse(v));
+    const inside = time => time>=start && time<end;
+    const resolved = events.some(other=>other!==e && compatible(e,other) && (
+      (other.kind==="done" && inside(occurred(other)) && occurred(other)>=e.reported) ||
+      (other.reported>=e.reported && (other.kind==="cancelled" ||
+        (other.kind==="announced" && inside(other.time))))));
+    if (!(start<end && end>now) || resolved) {
+      closed.add(e);
+      continue;
     }
+    // Both local dates refer to one Pacific day. Neither endpoint is a deadline.
+    const from = Math.max(start,now);
+    add({...e,time:from});
+    if (day(from,zone)!==day(end-1,zone)) add({...e,time:end-1});
   }
   const visible = deadlines.filter(d => !closed.has(d)).sort((a,b) => a.time - b.time);
   for (const d of visible) add(d.time <= now ? {...d, kind: "elapsed"} : d);
@@ -76,12 +87,13 @@ export function forecast(posts, now, zone) {
       next.time - now < 2 * DAY && !days.has(day(next.time + DAY, zone))) {
     add({...recent, time: next.time + DAY, summary: "Два сброса уже прошли. Тибо предложил продолжить серию. Если она продлится ещё день, возможен и этот сброс. Прямого анонса нет."});
   }
-  const rank = {announced:0, done:1, elapsed:2, cancelled:3, hint:4};
-  for (const list of days.values()) list.sort((a,b) => rank[a.kind]-rank[b.kind] || a.time-b.time);
-  const reset = events.find(e => e.kind === "done" && !e.plan && e.reported <= now && (e.time ?? e.reported) <= now);
-  const latest = events.find(e => e.reported <= now && ["done","cancelled","hint"].includes(e.kind));
+  const rank = e => e.kind==="announced" && e.window ? 2 :
+    ({announced:0, done:1, elapsed:3, cancelled:4, hint:5})[e.kind];
+  for (const list of days.values()) list.sort((a,b) => rank(a)-rank(b) || a.time-b.time);
+  const reset = events.filter(e=>e.kind==="done" && !e.plan).sort((a,b)=>occurred(b)-occurred(a))[0];
+  const latest = events.find(e => !closed.has(e) && ["done","cancelled","hint","announced"].includes(e.kind));
   // Keep the gauge independent of calendar projections and expired hints.
-  const signals = events.filter(e => e.reported <= now && (e.kind !== "hint" ||
+  const signals = events.filter(e => !closed.has(e) && (e.kind !== "hint" ||
     e.time > now || Date.parse(e.window?.[1]) > now));
   return {today, days, signals, next, reset, latest: latest && now - latest.reported < DAY ? latest : null};
 }
@@ -98,13 +110,24 @@ export function mainTimer({next, reset}, timers, now) {
   return null;
 }
 
-export function personal(settings, now) {
+export function personal(settings, now, reset) {
   const result = [];
   if (settings.week) {
-    let time = settings.week;
-    const estimated = time <= now;
-    if (estimated) time += (1 + Math.floor((now - time) / (7 * DAY))) * 7 * DAY;
-    result.push({time, estimated, label: "Еженедельный сброс", key: "week"});
+    const start = reset?.time ?? reset?.reported;
+    // Legacy imports have no sync timestamp. Allow for staggered delivery of
+    // the same reset before discarding an already-current personal deadline.
+    const previousCycle = settings.weekSynced ? settings.weekSynced < start :
+      settings.week - 7*DAY + HOUR < start;
+    const outdated = reset?.kind==="done" && !reset.plan && start<=now &&
+      start+7*DAY>settings.week && previousCycle;
+    // An obsolete timer must not trigger the fullscreen countdown or repeat.
+    // mainTimer supplies the single public estimate when this week is omitted.
+    if (!outdated) {
+      let time = settings.week;
+      const estimated = time <= now;
+      if (estimated) time += (1 + Math.floor((now - time) / (7 * DAY))) * 7 * DAY;
+      result.push({time, estimated, label: "Еженедельный сброс", key: "week"});
+    }
   }
   if (settings.short > now) result.push({time:settings.short, label:"Пятичасовой сброс", key:"short"});
   return result.sort((a,b) => a.time - b.time);

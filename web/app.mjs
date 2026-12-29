@@ -1,11 +1,12 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import {icon, pixel} from "./art.mjs";
-import {forecast, parts, plus, day, HOUR, DAY, personal, mainTimer} from "./forecast.mjs?v=3";
+import {forecast, parts, plus, day, HOUR, DAY, personal, mainTimer} from "./forecast.mjs?v=4";
+import {cachedObservation, checkObservation, mergeObservation} from "./observations.mjs?v=1";
 import {timerMarkup, weekMarkup, drawTime} from "./timer.mjs?v=2";
 import {animateDigits} from "./transitions.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs?v=2";
-import {renderHistory} from "./insights.mjs?v=3";
-import {estimate24, mountGauge} from "./gauge.mjs?v=3";
+import {renderHistory} from "./insights.mjs?v=4";
+import {estimate24, mountGauge} from "./gauge.mjs?v=4";
 import {watchPresence} from "./presence.mjs?v=2";
 import {createRecap} from "./recap.mjs?v=2";
 import {renderRecap} from "./recap-view.mjs?v=2";
@@ -36,8 +37,11 @@ const city = z => zones[z] || z.split("/").pop().replaceAll("_", " ");
 const read = k => { try { return localStorage.getItem("radar."+k); } catch { return null; } };
 const save = (k,v) => { try { localStorage.setItem("radar."+k,v); } catch { toast("Сохранено только до закрытия страницы"); } };
 let zone = allowed.has(read("zone")) ? read("zone") : device;
-let settings = {week: Number(read("week")) || 0, short: Number(read("short")) || 0};
+const readSettings = () => ({week:Number(read("week")) || 0, weekSynced:Number(read("weekSynced")) || 0,
+  short:Number(read("short")) || 0});
+let settings = readSettings();
 let report = {posts:[],sources:{}}, model, times, lastDay, lastMinute, active = "all", toastId, loading = false;
+let baseReport = report, observation = cachedObservation();
 let lastCheck = 0, heroTarget, reading;
 const drawGauge=mountGauge($("gauge"));
 const finale=mountFinale();
@@ -61,13 +65,15 @@ function toast(text) {
   toastId=setTimeout(()=>$("toast").hidden=true,3200);
 }
 function setDates(week, short, origin="manual") {
-  settings = {week, short};
+  settings = {week, short, weekSynced:week && origin==="codex" ? Date.now() : 0};
   if (week || short) {
+    save("weekSynced",settings.weekSynced);
     save("week",week);
     save("short",short);
   } else {
     try {
       localStorage.removeItem("radar.week");
+      localStorage.removeItem("radar.weekSynced");
       localStorage.removeItem("radar.short");
     } catch { toast("Хранилище браузера недоступно"); }
   }
@@ -138,7 +144,8 @@ function hero(now) {
       </div>`;
   } else {
     let title="Пока без анонса", copy="Команда OpenAI пока не назвала дату следующего сброса.";
-    if (!report.attempted) { title="Нет свежих данных"; copy="Попробуйте обновить сводку. Личный календарь доступен и без неё."; }
+    if (latest?.kind==="announced" && latest.window) { title="Сброс анонсирован"; copy=latest.summary; }
+    else if (!report.attempted) { title="Нет свежих данных"; copy="Попробуйте обновить сводку. Личный календарь доступен и без неё."; }
     else if(latest?.kind==="done") { title="Ресет состоялся"; copy=latest.summary+" Нового срока пока нет."; }
     else if(latest?.kind==="hint") { title="Ресет возможен"; copy=latest.summary; }
     else if(latest?.kind==="cancelled") { title="Планы изменились"; copy=latest.summary; }
@@ -189,7 +196,7 @@ function details(key) {
   const local=localItems(key);
   let title=date(Date.parse(key),{weekday:"long",day:"numeric",month:"long"},"UTC");
   $("detail").innerHTML=`<h2 id="dayTitle">${title[0].toUpperCase()+title.slice(1)}</h2>` +
-    items.map(e=>`<div class="explain"><div>${pixel(e.kind)}</div><div><h3>${labels[e.kind]}${e.kind==="announced"?" · до "+clock(e.time):""}</h3>
+    items.map(e=>`<div class="explain"><div>${pixel(e.kind)}</div><div><h3>${labels[e.kind]}${e.kind==="announced" ? (e.at ? " · до "+clock(e.time) : " · без точного часа") : e.via==="LunarWerx" ? " · "+clock(e.time) : ""}</h3>
       <p>${e.kind==="elapsed"?"Сброс планировали провести до "+clock(e.time)+".":esc(e.summary)}</p>
       ${e.window ? '<p>Возможное окно по местному времени — с '+stamp(Date.parse(e.window[0]))+' до '+stamp(Date.parse(e.window[1]))+'.</p>' : ''}
       ${link(e.post,"Открыть пост")}</div></div>`).join("") +
@@ -209,7 +216,11 @@ function feed(historyPage) {
     const author=esc(authors[p.author][0]);
     const summaries=p.events.filter(e=>!historyPage || active==="all" || e.kind===active).map(e=>{
       const at=e.at ? Date.parse(e.at) : null;
-      return esc(e.summary)+(e.kind==="announced" && at ? ` Срок — ${date(at)}, до ${clock(at)}.` : "");
+      let note="";
+      if (e.kind==="announced" && at) note=` Срок — ${date(at)}, до ${clock(at)}.`;
+      if (e.kind==="announced" && e.window) note=` В вашем часовом поясе — с ${stamp(Date.parse(e.window[0]))} до ${stamp(Date.parse(e.window[1]))}.`;
+      if (e.kind==="done" && e.via==="LunarWerx" && at) note=` Время замера — ${stamp(at)}.`;
+      return esc(e.summary)+note;
     }).join(" ");
     return `<article>
       <div class="postHead">${avatar(p.author)}<div class="by"><b>${author}</b><span>@${esc(p.author)}</span></div>
@@ -220,6 +231,7 @@ function feed(historyPage) {
 }
 function sources(now) {
   const list=Object.keys(authors);
+  const live=observation.checked && Math.abs(now-observation.checked)<10*60000;
   $("sources").innerHTML=list.map(handle=>{
     const src=report.sources[handle];
     const ok=src?.ok && now-Date.parse(src.checked)<3*HOUR;
@@ -227,12 +239,15 @@ function sources(now) {
     return `<a href="https://x.com/${handle}" target="_blank" rel="noopener" title="${esc(desc)}">
       ${avatar(handle)}<div><b>${authors[handle][0]}</b><span>@${handle}</span></div>
       <i class="state ${ok?"ok":""}" aria-label="${ok?"Доступен":"Задержка"}"></i>${icon("arrow",16)}</a>`;
-  }).join("") + '<p>Автопроверка в GitHub Actions</p>';
+  }).join("") + `<a href="https://codex.lunarwerx.com/" target="_blank" rel="noopener noreferrer">
+    <span class="avatar" aria-hidden="true">${icon("clock",21)}</span>
+    <div><b>LunarWerx</b><span>${live ? "Замеры на "+clock(observation.checked) : "Замеры сбросов"}</span></div>
+    <i class="state ${live?"ok":""}" aria-label="${live?"Доступен":"Нет свежего замера"}"></i>${icon("arrow",16)}</a>`;
   const last = Date.parse(report.attempted);
   const stale=list.filter(handle=>!report.sources[handle]?.ok);
   $("checked").textContent=last ? "Проверено "+(day(last,zone)===day(now,zone)?"в "+clock(last):stamp(last)) : "Обновить";
   const issue=!last ? (loading ? "" : "Сводка недоступна. Попробуйте обновить данные.") :
-    now-last>3*HOUR ? `Последняя проверка — ${stamp(last)}. Новая сводка задерживается. Через минуту проверим снова.` :
+    now-last>3*HOUR ? `Последняя проверка X — ${stamp(last)}. ${live ? "Замеры LunarWerx обновлены в "+clock(observation.checked)+"." : "Новая сводка задерживается. Через минуту проверим снова."}` :
     stale.length ? "Не удалось обновить "+stale.map(h=>"@"+h).join(", ")+". Сохранены предыдущие данные." : "";
   $("warning").textContent=issue;
   $("warning").hidden=!issue;
@@ -264,12 +279,14 @@ function route() {
 }
 function render() {
   const now=Date.now();
-  recap.update(report,settings,now);
+  report=mergeObservation(baseReport,observation.record,now);
   model=forecast(report.posts,now,zone);
+  times=personal(settings,now,model.reset);
+  const staleWeek=settings.week && !times.some(t=>t.key==="week");
+  recap.update(report,staleWeek ? {...settings,week:0} : settings,now);
   lastMinute=Math.floor(now/60000);
   lastDay=model.today;
   showZone();
-  times=personal(settings,now);
   hero(now);
   $("removeDates").hidden=!settings.week && !settings.short;
   finale.sync(now,model.next,times);
@@ -293,28 +310,37 @@ async function refresh(trigger="auto") {
         {duration:640,easing:"ease-out"});
     }
   }
+  const before=observation.record?.at;
+  const measurement=checkObservation().then(value=>{
+    const newCheck=value.checked!==observation.checked;
+    observation=value;
+    if (observation.record?.at!==before) render();
+    else if (newCheck && baseReport.attempted) sources(Date.now());
+  });
   try {
     const revision=manual ? Date.now() : Math.floor(Date.now()/60000);
     const response=await fetch("./data.json?rev="+revision,{cache:"no-store",signal:AbortSignal.timeout(12000)});
     if(!response.ok) throw Error();
     const incoming=await response.json();
     if(incoming.schema!==1 || !Array.isArray(incoming.posts) || !incoming.sources || !Number.isFinite(Date.parse(incoming.attempted))) throw Error();
-    const changed=!report.attempted || incoming.attempted>report.attempted;
-    if(!report.attempted || incoming.attempted >= report.attempted) report=incoming;
+    const changed=!baseReport.attempted || incoming.attempted>baseReport.attempted;
+    if(!baseReport.attempted || incoming.attempted >= baseReport.attempted) baseReport=incoming;
     feedOffline=false;
     render();
+    await measurement;
     if(trigger==="gauge") {
       const range=reading.range ? ` (${reading.range[0]}–${reading.range[1]}%)` : "";
       const prefix=reading.percent===null ? "" : "Оценка "+reading.percent+"%"+range+" · ";
       const checked=Date.parse(report.attempted);
       const when=day(checked,zone)===day(Date.now(),zone) ? clock(checked) : stamp(checked);
       toast(prefix+reading.reason+". Сводка за "+when+".");
-    } else if(manual) toast(changed?"Сводка обновлена":"Новых данных пока нет");
+    } else if(manual) toast(changed || observation.record?.at!==before ? "Сводка обновлена":"Новых данных пока нет");
   } catch {
     feedOffline=true;
-    if(!model) render(); else { updateGauge(Date.now()); showRecap(); }
+    await measurement;
+    render();
     if (manual) toast("Не удалось обновить сводку. Проверьте подключение.");
-    $("warning").textContent=report.attempted ? "Не удалось загрузить обновление. Показана последняя доступная сводка." : "Не удалось загрузить прогноз. Проверьте подключение и нажмите «Обновить».";
+    $("warning").textContent=report.attempted || observation.record ? "Сводка из X недоступна. Показываем последние данные." : "Не удалось загрузить прогноз. Проверьте подключение и нажмите «Обновить».";
     $("warning").hidden=false;
   } finally {
     lastCheck=Date.now();
@@ -336,7 +362,8 @@ function tick() {
     if (settings.week || settings.short) render();
     return;
   }
-  if (heroTarget?.time<=now || model.next?.time<=now || day(now,zone)!==lastDay || times.some(t=>t.time<=now)) render();
+  if (heroTarget?.time<=now || model.next?.time<=now || day(now,zone)!==lastDay || times.some(t=>t.time<=now) ||
+      model.signals.some(e=>e.window && Date.parse(e.window[1])<=now)) render();
   else if (Math.floor(now/60000)!==lastMinute) {
     lastMinute=Math.floor(now/60000);
     updateGauge(now);
@@ -352,8 +379,8 @@ function menu(show) {
 }
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 $("legend").innerHTML=[
-  ["announced","Анонсирован","В посте указан срок. Таймер отсчитывает время до него."],
-  ["done","Состоялся","Автор сообщил о сбросе. Проверьте, о каком тарифе идёт речь."],
+  ["announced","Анонсирован","Автор объявил сброс. Таймер включается, если указан точный срок."],
+  ["done","Состоялся","О сбросе сообщил автор или его зафиксировал LunarWerx. Время обновления на вашем аккаунте может отличаться."],
   ["hint","Возможен","В посте есть намёк на сброс или продолжение серии. Точное время неизвестно."],
   ["quiet","Нет данных","Постов с указанием на этот день пока нет."]
 ].map(([kind,title,desc])=>`<div class="explain"><div>${pixel(kind)}</div><div><h3>${title}</h3><p>${desc}</p></div></div>`).join("");
@@ -418,13 +445,17 @@ window.addEventListener("hashchange",()=>{
 document.addEventListener("visibilitychange",tick);
 applyFragment();
 function syncSettings() {
-  settings = {week:Number(read("week")) || 0, short:Number(read("short")) || 0};
+  settings = readSettings();
   zone = allowed.has(read("zone")) ? read("zone") : device;
   if (model) render();
 }
 window.addEventListener("storage", event => {
   if (recap.onStorage(event)) showRecap();
-  if (!event.key || ["radar.week","radar.short","radar.zone"].includes(event.key)) syncSettings();
+  if (!event.key || ["radar.week","radar.weekSynced","radar.short","radar.zone"].includes(event.key)) syncSettings();
+  if (event.key==="radar.observation") {
+    observation=cachedObservation();
+    if (model) render();
+  }
 });
 window.addEventListener("pageshow",event => { if (event.persisted) syncSettings(); });
 $("expandWeek").onclick=()=>{

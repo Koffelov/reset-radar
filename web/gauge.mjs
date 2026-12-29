@@ -1,5 +1,5 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
-import {DAY, HOUR} from "./forecast.mjs?v=3";
+import {DAY, HOUR} from "./forecast.mjs?v=4";
 import {icon} from "./art.mjs";
 
 // Heuristic for public resets across plans. A personal timer is never evidence.
@@ -13,6 +13,14 @@ export function estimate24({signals,next}, sources, now) {
   if (next && next.time>now && next.time<=end) {
     const plan=next.plan ? " · "+next.plan : "";
     return {percent:fresh(next) ? 90 : 70, reason:"Есть анонс на ближайшие 24 часа"+plan};
+  }
+  const promise=signals.find(e=>e.kind==="announced" && e.window &&
+    Date.parse(e.window[1])>now && Date.parse(e.window[0])<end);
+  if (promise) {
+    const within=Date.parse(promise.window[1])<=end;
+    return {percent:within ? (fresh(promise) ? 90 : 70) : (fresh(promise) ? 50 : 35),
+      reason:within ? "Сброс объявлен на ближайшие сутки без точного часа" :
+        "Часть объявленного дня попадает в ближайшие 24 часа"};
   }
   // Only an explicit time or window contributes. Ignore undated speculation,
   // calendar extrapolations and leads resolved by a subsequent post.

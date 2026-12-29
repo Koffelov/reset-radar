@@ -18,6 +18,9 @@ SITE = "https://koffelov.github.io/reset-radar/data.json"
 ROLLING_DAYS = 90
 # Add a post ID here after a valid removal request. Never put personal details here.
 EXCLUDED_IDS: frozenset[str] = frozenset()
+# LunarWerx's public /api/v1/resets links this observation to Tibo's earlier
+# announcement. The observed refill is not the scheduled 16:00 PST deadline.
+OBSERVED_RESETS = {"2137685978311720999": "2026-12-28T23:32:26Z"}
 
 
 def iso(date):
@@ -34,7 +37,13 @@ def reviewed_posts(now):
         published = datetime.fromtimestamp(seconds, UTC)
         if now - timedelta(days=ROLLING_DAYS) <= published <= now:
             post = {"id": post_id, "author": "thsottiaux", "published": iso(published)}
-            yield {**post, "events": analyze(post)}
+            observed = OBSERVED_RESETS.get(post_id)
+            if observed and datetime.fromisoformat(observed) <= now:
+                events = [dict(kind="done", at=observed, plan="", via="LunarWerx",
+                               summary="LunarWerx зафиксировал сброс лимитов Codex после анонса Тибо.")]
+            else:
+                events = analyze(post)
+            yield {**post, "events": events}
 
 
 def previous():
@@ -53,13 +62,25 @@ def previous():
             time.sleep(3)
 
 
+def _observed(post, now):
+    """A later poll of the same post must not undo an observed refill."""
+    for event in post.get("events", []):
+        if event.get("kind") == "done" and event.get("via") == "LunarWerx":
+            try:
+                if datetime.fromisoformat(event.get("at")) <= now:
+                    return True
+            except (TypeError, ValueError):
+                continue
+    return False
+
+
 def refresh(before, now, fetcher=fetch):
+    stamp = iso(now)
     cutoff = iso(now - timedelta(days=ROLLING_DAYS))
     # Keep compact event summaries and source links. No raw timelines are published.
     records = {p["id"]: p for p in before["posts"]
-               if p["published"] >= cutoff and p["id"] not in EXCLUDED_IDS}
+               if cutoff <= p["published"] <= stamp and p["id"] not in EXCLUDED_IDS}
     sources = {}
-    stamp = iso(now)
     with ThreadPoolExecutor(max_workers=3) as pool:
         jobs = {handle: pool.submit(fetcher, handle) for handle in HANDLES}
         for handle, job in jobs.items():
@@ -81,8 +102,8 @@ def refresh(before, now, fetcher=fetch):
                 if avatar_url(avatar):
                     sources[handle]["avatar"] = avatar
             for post in posts:
-                if (post["published"] < cutoff or post["author"] != handle
-                        or post["id"] in EXCLUDED_IDS):
+                if (not cutoff <= post["published"] <= stamp or post["author"] != handle
+                        or post["id"] in EXCLUDED_IDS or _observed(records.get(post["id"], {}), now)):
                     continue
                 events = analyze(post)
                 if events:
@@ -91,18 +112,25 @@ def refresh(before, now, fetcher=fetch):
                     } | {"events": events}
     # This is an archive correction, not evidence that the RSS fetch succeeded.
     for post in reviewed_posts(now):
-        records[post["id"]] = post
+        if not _observed(records.get(post["id"], {}), now):
+            records[post["id"]] = post
     return {
         "schema": 1, "attempted": stamp, "sources": sources,
+        **({"excludedIds": sorted(EXCLUDED_IDS)} if EXCLUDED_IDS else {}),
         "posts": sorted(records.values(), key=lambda p: p["published"], reverse=True)[:120],
     }
 
 
 def refresh_due(report, now):
     """Recheck once after a deadline, even when the last poll was recent."""
+    if report.get("excludedIds", []) != sorted(EXCLUDED_IDS):
+        return True
     posts = report.get("posts", [])
+    existing = {p.get("id"): p for p in posts}
     for post in reviewed_posts(now):
-        if post not in posts and (len(posts) < 120 or post["published"] >= posts[-1]["published"]):
+        old = existing.get(post["id"], {})
+        if (old != post and not _observed(old, now)
+                and (len(posts) < 120 or post["published"] >= posts[-1]["published"])):
             return True
     for handle in HANDLES:
         source = report["sources"].get(handle)
@@ -113,7 +141,7 @@ def refresh_due(report, now):
             age = now - checked
         except (KeyError, ValueError, TypeError):
             return True
-        if not timedelta(0) <= age < timedelta(minutes=50):
+        if not timedelta(0) <= age < timedelta(minutes=15):
             return True
         for post in posts:
             if post.get("author") != handle:

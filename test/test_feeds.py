@@ -1,6 +1,7 @@
 # © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import io
 import unittest
+from contextlib import redirect_stdout
 from email.message import Message
 from unittest.mock import patch
 from urllib.request import HTTPSHandler
@@ -21,6 +22,13 @@ URL = "https://ruf.st/Test/rss"
 AVATAR = "https://pbs.twimg.com/profile_images/1234567890/Ab-3_efG_400x400.jpg"
 IMAGE = f"""<link>http://nitter.mizuki.st/Test</link>
 <image><link>http://nitter.mizuki.st/Test</link><url>{AVATAR}</url></image>"""
+MAIN_URL = "https://ruf.st/thsottiaux/rss"
+REPLIES_URL = "https://ruf.st/thsottiaux/with_replies/rss"
+MAIN_ITEM = ITEM.replace("Test", "thsottiaux")
+REPLY_ID = str(int(POST) + (1000 << 22))
+REPLY_ITEM = (MAIN_ITEM.replace(POST, REPLY_ID).replace("00:00:00", "00:00:01")
+              .replace("R to @thsottiaux: Hello &amp; welcome",
+                       "R to @someone: We will reset again tomorrow"))
 
 
 def rss(items):
@@ -38,6 +46,49 @@ def response(code, body="", mime="application/rss+xml"):
 
 
 class FeedTests(unittest.TestCase):
+    def test_tibo_combines_timelines_newest_first_and_prefers_originals(self):
+        pages = {
+            MAIN_URL: rss(IMAGE.replace("Test", "thsottiaux") + MAIN_ITEM),
+            REPLIES_URL: rss(MAIN_ITEM.replace("Hello", "Duplicate") + REPLY_ITEM),
+        }
+        with patch.object(feeds, "_read", side_effect=pages.__getitem__) as read:
+            posts, source, avatar = feeds.fetch("@thsottiaux")
+        self.assertCountEqual([c.args[0] for c in read.call_args_list], pages)
+        self.assertEqual(source, "ruf.st")
+        self.assertEqual(avatar, AVATAR.replace("400x400", "normal"))
+        self.assertEqual([p["id"] for p in posts], [REPLY_ID, POST])
+        self.assertEqual([p["text"] for p in posts],
+                         ["We will reset again tomorrow", "Hello & welcome"])
+
+    def test_tibo_keeps_the_other_timeline_and_warns_on_partial_failure(self):
+        for failed in (MAIN_URL, REPLIES_URL):
+            def read(url):
+                if url == failed:
+                    raise TimeoutError()
+                item = MAIN_ITEM if url == MAIN_URL else REPLY_ITEM
+                return rss(IMAGE.replace("Test", "thsottiaux") + item)
+
+            log = io.StringIO()
+            with self.subTest(failed=failed), patch.object(feeds, "_read", side_effect=read), redirect_stdout(log):
+                posts, _, avatar = feeds.fetch("thsottiaux")
+                self.assertEqual([p["id"] for p in posts], [REPLY_ID if failed == MAIN_URL else POST])
+                self.assertEqual(avatar, AVATAR.replace("400x400", "normal"))
+                self.assertIn("::warning::", log.getvalue())
+                self.assertIn(failed.removeprefix("https://"), log.getvalue())
+
+    def test_tibo_rejects_spoofed_replies_and_reports_both_failed_timelines(self):
+        pages = {
+            MAIN_URL: rss(""),
+            REPLIES_URL: rss(REPLY_ITEM.replace("@thsottiaux</", "@Other</")
+                             + REPLY_ITEM.replace("/thsottiaux/status/", "/Other/status/")
+                             + REPLY_ITEM.replace("2024", "2025")),
+        }
+        with patch.object(feeds, "_read", side_effect=pages.__getitem__):
+            with self.assertRaises(RuntimeError) as err:
+                feeds.fetch("thsottiaux")
+        self.assertIn("/thsottiaux/rss", str(err.exception))
+        self.assertIn("/thsottiaux/with_replies/rss", str(err.exception))
+
     def test_extracts_only_authored_text_and_deduplicates(self):
         with patch.object(HTTPSHandler, "https_open", return_value=response(200, rss(ITEM * 2))) as read:
             posts, source, avatar = feeds.fetch("@Test")

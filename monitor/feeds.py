@@ -1,9 +1,10 @@
 # © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
-"""Read public posts from a single RSS feed per account."""
+"""Read public posts and include Tibo's replies from the same RSS provider."""
 
 import re
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException
@@ -107,21 +108,47 @@ def _rss(channel: ET.Element, handle: str):
         yield _post(handle, post_id, text, seconds)
 
 
+def _fetch_channel(handle: str, path: str) -> tuple[dict[str, dict], str | None]:
+    feed = f"{_RSS}/{handle}/{path}"
+    try:
+        channel = _channel(_read(f"https://{feed}"))
+        posts = {p["id"]: p for p in _rss(channel, handle) if p}
+    except HTTPError as error:
+        error.close()
+        raise RuntimeError(f"{feed} (HTTP {error.code})") from error
+    except (OSError, HTTPException, ET.ParseError, ValueError) as error:
+        raise RuntimeError(f"{feed} ({type(error).__name__})") from error
+    if not posts:
+        raise RuntimeError(f"{feed} (empty)")
+    return posts, _channel_avatar(channel, handle)
+
+
 def fetch(handle: str) -> tuple[list[dict], str, str | None]:
     """Return original posts newest first, feed domain and optional profile image URL."""
     handle = handle.removeprefix("@")
     if not re.fullmatch(r"[A-Za-z0-9_]{1,15}", handle):
         raise ValueError("invalid X handle")
-    # On failure the updater preserves history until the next scheduled check.
-    try:
-        channel = _channel(_read(f"https://{_RSS}/{handle}/rss"))
-        posts = {p["id"]: p for p in _rss(channel, handle) if p}
-    except HTTPError as error:
-        error.close()
-        raise RuntimeError(f"@{handle}: {_RSS} (HTTP {error.code})") from error
-    except (OSError, HTTPException, ET.ParseError, ValueError) as error:
-        raise RuntimeError(f"@{handle}: {_RSS} ({type(error).__name__})") from error
-    if not posts:
-        raise RuntimeError(f"@{handle}: {_RSS} (empty)")
+    if handle.lower() != "thsottiaux":
+        posts, avatar = _fetch_channel(handle, "rss")
+    else:
+        # A reply can announce the next reset. Neither timeline is a superset
+        # of the other, so fetch both in parallel and prefer originals on ties.
+        posts, avatar, errors = {}, None, []
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(_fetch_channel, handle, path)
+                    for path in ("rss", "with_replies/rss")]
+            for job in jobs:
+                try:
+                    items, image = job.result()
+                except RuntimeError as err:
+                    errors.append(str(err))
+                    continue
+                avatar = avatar or image
+                for post_id, post in items.items():
+                    posts.setdefault(post_id, post)
+        if not posts:
+            raise RuntimeError(" / ".join(errors))
+        for error in errors:
+            print(f"::warning::{error}. Only one timeline was available for @{handle}.")
     ordered = sorted(posts.values(), key=lambda p: p["published"], reverse=True)
-    return ordered, _RSS, _channel_avatar(channel, handle)
+    return ordered, _RSS, avatar

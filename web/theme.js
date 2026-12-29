@@ -93,7 +93,7 @@
     document.getElementById("clearLocal")?.addEventListener("click", () => {
       const status = document.getElementById("clearStatus");
       try {
-        for (const k of ["theme", "zone", "week", "short", "pet", "presence", "recap"]) localStorage.removeItem("radar."+k);
+        for (const k of ["theme", "zone", "week", "weekSynced", "short", "observation", "pet", "presence", "recap"]) localStorage.removeItem("radar."+k);
         mode = null;
         zone = null;
         paint();

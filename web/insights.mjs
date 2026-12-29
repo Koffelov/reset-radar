@@ -1,5 +1,5 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
-import {forecast, parts, plus} from "./forecast.mjs?v=3";
+import {forecast, parts, plus} from "./forecast.mjs?v=4";
 import {icon, pixel} from "./art.mjs";
 
 const dateFormat = options => new Intl.DateTimeFormat("ru-RU", {timeZone:"UTC", ...options});
@@ -17,7 +17,8 @@ function source(post) {
 }
 
 function eventLine(e,zone) {
-  if (e.kind === "announced") return `до ${clock(e.time,zone)}`;
+  if (e.kind === "announced") return e.at ? `до ${clock(e.time,zone)}` : "без точного часа";
+  if (e.kind === "done" && e.via==="LunarWerx") return `замер в ${clock(e.time,zone)}`;
   if (e.kind === "done") return `пост в ${clock(e.reported,zone)}`;
   return "";
 }

@@ -117,6 +117,53 @@ class TestRules(unittest.TestCase):
                 self.assertEqual(item["plan"], "Pro")
                 self.assertIsNone(item["at"])
 
+    def test_immediate_reset_statements_preserve_scope(self):
+        for text, plan in [
+            ("Reset just went live.", ""),
+            ("Just pushed a reset.", ""),
+            ("We've just pushed a Codex reset for Plus.", "Plus"),
+            ("Resetting limits now.", ""),
+            ("We're resetting all Codex usage limits right now.", ""),
+            ("Resetting limits now for Pro only.", "Pro"),
+            ("I just triggered a reset for Free.", "Free"),
+            ("Reset just went live for Go users.", "Go"),
+        ]:
+            with self.subTest(text=text):
+                event, = parse(text)
+                self.assertEqual((event["kind"], event["at"], event["plan"]),
+                                 ("done", "2026-12-27T01:21:52Z", plan))
+
+    def test_future_or_unrelated_resets_do_not_get_confirmed(self):
+        for text in [
+            "We will be resetting limits tomorrow.", "If the reset just went live, let us know.",
+            "We will reset limits at 4pm PST tomorrow.", "We have scheduled a reset for later.",
+            "Reset live tomorrow.", "Just pushed a reset for some users.",
+            "Just pushed a reset for everyone except Pro.", "Banked reset just went live.",
+            "I just pushed a reset button.", "Resetting API limits now.",
+            "Saved reset just went live.", "Manual reset just went live.",
+            "We will have reset all Codex limits by 4pm PT tomorrow.",
+        ]:
+            with self.subTest(text=text):
+                self.assertNotIn("done", {e["kind"] for e in parse(text)})
+
+    def test_explicit_next_day_announcement_has_a_pacific_window(self):
+        for post_id in ("1", "2137714741552595054"):
+            event, = parse("We will reset again tomorrow", "2026-12-29T00:58:05Z", id=post_id)
+            self.assertEqual((event["kind"], event["at"], event["plan"]), ("announced", None, ""))
+            self.assertEqual(event["window"], ["2026-12-29T08:00:00Z", "2026-12-30T08:00:00Z"])
+        event, = parse("We’ll reset Codex limits again tomorrow for Pro.", "2026-03-07T21:00:00Z")
+        self.assertEqual((event["kind"], event["at"], event["plan"]), ("announced", None, "Pro"))
+        self.assertEqual(event["window"], ["2026-03-08T08:00:00Z", "2026-03-09T07:00:00Z"])
+        for text in [
+            "We may reset again tomorrow.", "We will reset again tomorrow if needed.",
+            "If things go well, we will reset again tomorrow.",
+            "We will reset again tomorrow, unless something changes.",
+            "Alex thinks we will reset again tomorrow.",
+        ]:
+            with self.subTest(text=text):
+                event, = parse(text)
+                self.assertEqual((event["kind"], event["at"]), ("hint", None))
+
     def test_calendar_window_has_no_fake_deadline(self):
         maybe, = parse("Maybe another reset tomorrow.")
         self.assertIsNone(maybe["at"])

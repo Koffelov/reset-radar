@@ -72,19 +72,92 @@ class RefreshTests(unittest.TestCase):
             self.assertEqual(list(update.reviewed_posts(then)), [])
         with redirect_stdout(io.StringIO()):
             expired = update.refresh(report, then + timedelta(days=91), outage)
-        self.assertEqual(expired["posts"], [])
+        self.assertNotIn(reply["id"], {p["id"] for p in expired["posts"]})
+
+    def test_observation_replaces_the_announcement_once_even_during_an_outage(self):
+        observed = datetime.fromisoformat("2026-12-28T23:32:26Z")
+        before = observed - timedelta(seconds=1)
+        post_id = "2137685978311720999"
+        with redirect_stdout(io.StringIO()):
+            archive = update.refresh(BASE, before, outage)
+        announcement = archive["posts"][0]
+        self.assertEqual(announcement["id"], post_id)
+        self.assertEqual(announcement["published"], "2026-12-28T23:03:48Z")
+        event, = announcement["events"]
+        self.assertEqual((event["kind"], event["at"]), ("announced", "2026-12-29T00:00:00Z"))
+        archive["sources"] = {h: {"ok": True, "checked": update.iso(before)} for h in update.HANDLES}
+        self.assertFalse(update.refresh_due(archive, before))
+        self.assertTrue(update.refresh_due(archive, observed))
+        with redirect_stdout(io.StringIO()):
+            report = update.refresh(archive, observed, outage)
+            self.assertEqual(update.refresh(report, observed, outage), report)
+        self.assertFalse(report["sources"][TIBO]["ok"])
+        reset, = [p for p in report["posts"] if p["id"] == post_id]
+        event, = reset["events"]
+        self.assertEqual((event["kind"], event["at"], event["plan"], event["via"]),
+                         ("done", update.iso(observed), "", "LunarWerx"))
+
+        def replay(handle):
+            if handle != TIBO:
+                return outage(handle)
+            return [post(TIBO, post_id, "Reset by 4pm PST.", announcement["published"])], "feed", None
+
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(update.refresh(report, observed, replay)["posts"], report["posts"])
+            self.assertEqual(update.refresh(report, before, outage)["posts"], archive["posts"])
+
+    def test_reviewed_next_day_reply_backfilled_only_after_publication(self):
+        published = datetime.fromisoformat("2026-12-29T00:58:05Z")
+        reply_id = "2137714741552595054"
+        with redirect_stdout(io.StringIO()):
+            report = update.refresh(BASE, published, outage)
+            earlier = update.refresh(report, published - timedelta(seconds=1), outage)
+        self.assertNotIn(reply_id, {p["id"] for p in earlier["posts"]})
+        self.assertEqual(report["posts"][0]["id"], reply_id)
+        event, = report["posts"][0]["events"]
+        self.assertEqual((event["kind"], event["at"]), ("announced", None))
+        self.assertEqual(event["window"], ["2026-12-29T08:00:00Z", "2026-12-30T08:00:00Z"])
+        self.assertFalse(report["sources"][TIBO]["ok"])
 
     def test_schedule_skips_only_recent_successful_checks(self):
         sources = {h: {"ok": True, "checked": update.iso(NOW)} for h in update.HANDLES}
         report = {"sources": sources}
-        self.assertFalse(update.refresh_due(report, NOW + timedelta(minutes=49)))
-        self.assertTrue(update.refresh_due(report, NOW + timedelta(minutes=50)))
+        self.assertFalse(update.refresh_due(report, NOW + timedelta(minutes=14, seconds=59)))
+        self.assertTrue(update.refresh_due(report, NOW + timedelta(minutes=15)))
         self.assertTrue(update.refresh_due(report, NOW - timedelta(seconds=1)))
         for invalid in [None, {}, {"ok": False, "checked": update.iso(NOW)},
                         {"ok": True, "checked": "bad date"}, {"ok": True, "checked": LATEST}]:
             with self.subTest(source=invalid):
                 sources[TIBO] = invalid
                 self.assertTrue(update.refresh_due(report, NOW))
+
+    def test_rss_and_reviewed_replies_cannot_undo_a_lunarwerx_observation(self):
+        then = datetime.fromisoformat("2026-12-29T15:00:00Z")
+        observed = {"kind": "done", "at": update.iso(then), "plan": "",
+                    "summary": "Сброс лимитов Codex.", "via": "LunarWerx"}
+        original = post(TIBO, "23", "Extra reset tomorrow.", "2026-12-29T01:00:00Z")
+        reply = post(TIBO, "2137714741552595054", "We will reset again tomorrow", "2026-12-29T00:58:05Z")
+        saved = [{k: p[k] for k in ("author", "published", "id")} | {"events": [observed]}
+                 for p in (original, reply)]
+
+        def replay(handle):
+            if handle == TIBO:
+                return [original, reply], "feed", None
+            return [post(handle, "2", "Hello")], "feed", None
+
+        with redirect_stdout(io.StringIO()):
+            report = update.refresh({**BASE, "posts": saved}, then, replay)
+        self.assertEqual(report["posts"][:2], saved)
+        self.assertFalse(update.refresh_due(report, then))
+        self.assertNotIn("excludedIds", report)
+        with patch.object(update, "EXCLUDED_IDS", {original["id"], reply["id"]}):
+            self.assertTrue(update.refresh_due(report, then))
+            with redirect_stdout(io.StringIO()):
+                filtered = update.refresh(report, then, replay)
+            self.assertEqual(filtered["excludedIds"], sorted(update.EXCLUDED_IDS))
+            self.assertFalse(update.EXCLUDED_IDS.intersection(p["id"] for p in filtered["posts"]))
+            self.assertFalse(update.refresh_due(filtered, then))
+        self.assertTrue(update.refresh_due(filtered, then))
 
     @patch.object(update, "SNAPSHOT")
     @patch.object(update, "refresh")
