@@ -56,6 +56,25 @@ test("short messages qualify only when linked to a real measured reset",()=>{
   }
 });
 
+test("a measured rollout without the word reset closes the promise before 6pm PST",()=>{
+  const at="2026-12-30T01:42:00Z", now=Date.parse(at)+60000;
+  const text="OK. We're going, will be propagated by 6pm PST.";
+  const url="https://x.com/thsottiaux/status/2138086935554113935";
+  const lookup=(announcement,stamp=at)=>readObservation({...data,generatedAt:iso(now),
+    resets:[{at:stamp,announcement}]},now).record;
+  assert.equal(lookup({url,text},null),null);
+  assert.equal(lookup({url,text:"When is a good time?"}),null);
+  assert.equal(lookup({url:url.replace(author,"OpenAI"),text}),null);
+  const record=lookup({url,text});
+  const updated=mergeObservation({...empty,posts:[promise,completed]},record,now);
+  const model=forecast(updated.posts,now,zone);
+  assert.equal(model.next,undefined);
+  assert.deepEqual(model.days.get("2026-12-30").map(e=>e.kind),["done"]);
+  assert.equal(model.signals.some(e=>e.window),false);
+  assert.equal(mainTimer(model,[],now).time,Date.parse(at)+7*DAY);
+  assert.equal(mergeObservation(updated,record,now),updated);
+});
+
 test("a measured early refill replaces its deadline once and preserves a later announcement",()=>{
   const early={kind:"announced",at:iso(time+HOUR)};
   const future={kind:"announced",at:iso(time+DAY)};

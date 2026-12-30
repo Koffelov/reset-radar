@@ -7,6 +7,8 @@ const key = "radar.observation";
 const status = /^https:\/\/x\.com\/(thsottiaux|OpenAIDevs|OpenAI)\/status\/([1-9]\d{16,19})$/;
 const limited = /\b(?:banked|saved|credits?|refunds?|manual(?:ly)?|pro|plus|free|business|enterprise|edu|team plan|for go|go (?:only|users|plan|limits?|reset)|except|excluding|subset|select(?:ed)? users|some users|test group)\b/i;
 const resetMessage = /\breset(?:s|ting)?\b|^it(?: is|['’]s) time[!. ]*$/i;
+// A measured refill can link to Tibo's rollout update rather than the promise.
+const rollout = /^(?:ok[.!] )?we(?:['’]re| are) going[,!.] (?:it )?will be propagated by \d{1,2}(?::\d{2})?\s*(?:am|pm)?\s*(?:pst|pdt|pt|utc)\b/i;
 const iso = time => new Date(time).toISOString().replace(".000Z","Z");
 
 // Keep only the public status link and the observed refill time. The timestamp
@@ -30,10 +32,13 @@ export function readObservation(data, now) {
   for (const item of data.resets.slice(0,6)) {
     const {at,announcement} = item || {};
     const text = announcement?.text;
-    if (typeof text !== "string" || !resetMessage.test(text) || limited.test(text) ||
+    if (typeof text !== "string" || limited.test(text) ||
         Date.parse(at) > checked) continue;
     const record = validate({at,url:announcement.url},now);
-    if (record && (record.author==="thsottiaux" || /\bcodex\b/i.test(text))) return {checked,record};
+    if (!record) continue;
+    const tibo = record.author==="thsottiaux";
+    if ((resetMessage.test(text) && (tibo || /\bcodex\b/i.test(text))) ||
+        (tibo && rollout.test(text.trim()) && !text.includes("?"))) return {checked,record};
   }
   return {checked,record:null};
 }

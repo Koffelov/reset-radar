@@ -119,6 +119,31 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(event["window"], ["2026-12-29T08:00:00Z", "2026-12-30T08:00:00Z"])
         self.assertFalse(report["sources"][TIBO]["ok"])
 
+    def test_holiday_rollout_is_observed_before_6pm_pst_during_an_rss_outage(self):
+        post_id = "2138086935554113935"
+        published = datetime.fromisoformat("2026-12-30T01:37:03Z")
+        observed = datetime.fromisoformat("2026-12-30T01:42:00Z")
+        with redirect_stdout(io.StringIO()):
+            before = update.refresh(BASE, published - timedelta(seconds=1), outage)
+            announced = update.refresh(before, published, outage)
+            pending = update.refresh(announced, observed - timedelta(seconds=1), outage)
+            completed = update.refresh(pending, observed, outage)
+            repeated = update.refresh(completed, observed + timedelta(hours=1), outage)
+
+        self.assertNotIn(post_id, {p["id"] for p in before["posts"]})
+        for report in (announced, pending):
+            entry, = [p for p in report["posts"] if p["id"] == post_id]
+            self.assertEqual(entry["published"], update.iso(published))
+            event, = entry["events"]
+            self.assertEqual((event["kind"], event["at"]), ("announced", "2026-12-30T02:00:00Z"))
+        reset, = [p for p in completed["posts"] if p["id"] == post_id]
+        event, = reset["events"]
+        self.assertEqual((event["kind"], event["at"], event["plan"], event["via"]),
+                         ("done", update.iso(observed), "", "Reset Alerts"))
+        self.assertEqual([p for p in repeated["posts"] if p["id"] == post_id], [reset])
+        for report in (before, announced, pending, completed, repeated):
+            self.assertEqual(report["sources"][TIBO], {**BASE["sources"][TIBO], "ok": False})
+
     def test_schedule_skips_only_recent_successful_checks(self):
         sources = {h: {"ok": True, "checked": update.iso(NOW)} for h in update.HANDLES}
         report = {"sources": sources}

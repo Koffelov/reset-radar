@@ -10,7 +10,7 @@ import time
 from urllib.request import urlopen
 
 from monitor.feeds import avatar_url, fetch
-from monitor.rules import BACKFILL_IDS, analyze
+from monitor.rules import BACKFILL_IDS, analyze, rollout_deadline
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / "web/data.json"
 HANDLES = ("thsottiaux", "OpenAIDevs", "OpenAI")
@@ -18,9 +18,14 @@ SITE = "https://koffelov.github.io/reset-radar/data.json"
 ROLLING_DAYS = 90
 # Add a post ID here after a valid removal request. Never put personal details here.
 EXCLUDED_IDS: frozenset[str] = frozenset()
-# LunarWerx's public /api/v1/resets links this observation to Tibo's earlier
-# announcement. The observed refill is not the scheduled 16:00 PST deadline.
-OBSERVED_RESETS = {"2137685978311720999": "2026-12-28T23:32:26Z"}
+# Reviewed public observations. A rollout deadline is not a measurement.
+OBSERVED_RESETS = {
+    "2137685978311720999": ("2026-12-28T23:32:26Z", "LunarWerx",
+                            "LunarWerx зафиксировал сброс лимитов Codex после анонса Тибо."),
+    # https://resetalerts.com/r/91 reports the first observed refill to the minute.
+    "2138086935554113935": ("2026-12-30T01:42:00Z", "Reset Alerts",
+                            "Reset Alerts зафиксировал сброс лимитов Codex. По словам Тибо, дальше будет пауза."),
+}
 
 
 def iso(date):
@@ -38,9 +43,9 @@ def reviewed_posts(now):
         if now - timedelta(days=ROLLING_DAYS) <= published <= now:
             post = {"id": post_id, "author": "thsottiaux", "published": iso(published)}
             observed = OBSERVED_RESETS.get(post_id)
-            if observed and datetime.fromisoformat(observed) <= now:
-                events = [dict(kind="done", at=observed, plan="", via="LunarWerx",
-                               summary="LunarWerx зафиксировал сброс лимитов Codex после анонса Тибо.")]
+            if observed and datetime.fromisoformat(observed[0]) <= now:
+                at, via, summary = observed
+                events = [dict(kind="done", at=at, plan="", via=via, summary=summary)]
             else:
                 events = analyze(post)
             yield {**post, "events": events}
@@ -65,7 +70,7 @@ def previous():
 def _observed(post, now):
     """A later poll of the same post must not undo an observed refill."""
     for event in post.get("events", []):
-        if event.get("kind") == "done" and event.get("via") == "LunarWerx":
+        if event.get("kind") == "done" and event.get("via") in ("LunarWerx", "Reset Alerts"):
             try:
                 if datetime.fromisoformat(event.get("at")) <= now:
                     return True
@@ -101,11 +106,12 @@ def refresh(before, now, fetcher=fetch):
                 sources[handle].update(ok=True, checked=stamp, latest=latest, via=domain)
                 if avatar_url(avatar):
                     sources[handle]["avatar"] = avatar
-            for post in posts:
+            # Earlier promises in this very feed can give a terse follow-up context.
+            for post in sorted(posts, key=lambda p: p["published"]):
                 if (not cutoff <= post["published"] <= stamp or post["author"] != handle
                         or post["id"] in EXCLUDED_IDS or _observed(records.get(post["id"], {}), now)):
                     continue
-                events = analyze(post)
+                events = analyze(post) or rollout_deadline(post, records.values())
                 if events:
                     records[post["id"]] = {
                         field: post[field] for field in ("id", "author", "published")

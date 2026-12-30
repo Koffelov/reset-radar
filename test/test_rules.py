@@ -1,7 +1,7 @@
 # © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import unittest
 
-from monitor.rules import analyze
+from monitor.rules import analyze, rollout_deadline
 
 
 def parse(text, published="2026-12-27T01:21:52Z", author="thsottiaux", id="1"):
@@ -9,6 +9,24 @@ def parse(text, published="2026-12-27T01:21:52Z", author="thsottiaux", id="1"):
 
 
 class TestRules(unittest.TestCase):
+    def test_rollout_without_reset_needs_an_open_promise_and_only_supplies_a_deadline(self):
+        message = {"author": "thsottiaux", "id": "test", "published": "2026-12-30T01:37:03Z",
+                   "text": "OK. We’re going, will be propagated by 6pm PST."}
+        day = "2026-12-29T00:58:05Z"
+        promise = {"author": "thsottiaux", "published": day,
+                   "events": parse("We will reset again tomorrow", day)}
+        self.assertEqual(analyze(message), [])
+        self.assertEqual(rollout_deadline(message, []), [])
+        event, = rollout_deadline(message, [promise])
+        self.assertEqual((event["kind"], event["at"]), ("announced", "2026-12-30T02:00:00Z"))
+        for change in ({"author": "OpenAI"}, {"published": "2026-12-31T01:37:03Z"},
+                       {"text": "We're going, will be propagated by 6pm PST for Pro."},
+                       {"text": "When is a good time?"}):
+            self.assertEqual(rollout_deadline({**message, **change}, [promise]), [])
+        for kind in ("done", "cancelled"):
+            later = {**promise, "published": "2026-12-30T01:00:00Z", "events": [{"kind": kind}]}
+            self.assertEqual(rollout_deadline(message, [promise, later]), [])
+
     def test_explicit_quota_changes(self):
         for text, plan in [
             ("We’ve increased Codex usage limits for Plus and Pro.", "Plus, Pro"),

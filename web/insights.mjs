@@ -18,7 +18,7 @@ function source(post) {
 
 function eventLine(e,zone) {
   if (e.kind === "announced") return e.at ? `до ${clock(e.time,zone)}` : "без точного часа";
-  if (e.kind === "done" && e.via==="LunarWerx") return `замер в ${clock(e.time,zone)}`;
+  if (e.kind === "done" && e.via) return `замер в ${clock(e.time,zone)}`;
   if (e.kind === "done") return `пост в ${clock(e.reported,zone)}`;
   return "";
 }

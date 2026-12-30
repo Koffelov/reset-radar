@@ -1,11 +1,11 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import {icon, pixel} from "./art.mjs";
 import {forecast, parts, plus, day, HOUR, DAY, personal, mainTimer} from "./forecast.mjs?v=4";
-import {cachedObservation, checkObservation, mergeObservation} from "./observations.mjs?v=1";
+import {cachedObservation, checkObservation, mergeObservation} from "./observations.mjs?v=2";
 import {timerMarkup, weekMarkup, drawTime} from "./timer.mjs?v=2";
 import {animateDigits} from "./transitions.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs?v=2";
-import {renderHistory} from "./insights.mjs?v=4";
+import {renderHistory} from "./insights.mjs?v=5";
 import {estimate24, mountGauge} from "./gauge.mjs?v=4";
 import {watchPresence} from "./presence.mjs?v=2";
 import {createRecap} from "./recap.mjs?v=2";
@@ -196,7 +196,7 @@ function details(key) {
   const local=localItems(key);
   let title=date(Date.parse(key),{weekday:"long",day:"numeric",month:"long"},"UTC");
   $("detail").innerHTML=`<h2 id="dayTitle">${title[0].toUpperCase()+title.slice(1)}</h2>` +
-    items.map(e=>`<div class="explain"><div>${pixel(e.kind)}</div><div><h3>${labels[e.kind]}${e.kind==="announced" ? (e.at ? " · до "+clock(e.time) : " · без точного часа") : e.via==="LunarWerx" ? " · "+clock(e.time) : ""}</h3>
+    items.map(e=>`<div class="explain"><div>${pixel(e.kind)}</div><div><h3>${labels[e.kind]}${e.kind==="announced" ? (e.at ? " · до "+clock(e.time) : " · без точного часа") : e.via ? " · замер в "+clock(e.time) : ""}</h3>
       <p>${e.kind==="elapsed"?"Сброс планировали провести до "+clock(e.time)+".":esc(e.summary)}</p>
       ${e.window ? '<p>Возможное окно по местному времени — с '+stamp(Date.parse(e.window[0]))+' до '+stamp(Date.parse(e.window[1]))+'.</p>' : ''}
       ${link(e.post,"Открыть пост")}</div></div>`).join("") +
@@ -218,8 +218,14 @@ function feed(historyPage) {
       const at=e.at ? Date.parse(e.at) : null;
       let note="";
       if (e.kind==="announced" && at) note=` Срок — ${date(at)}, до ${clock(at)}.`;
-      if (e.kind==="announced" && e.window) note=` В вашем часовом поясе — с ${stamp(Date.parse(e.window[0]))} до ${stamp(Date.parse(e.window[1]))}.`;
-      if (e.kind==="done" && e.via==="LunarWerx" && at) note=` Время замера — ${stamp(at)}.`;
+      if (e.kind==="announced" && e.window) {
+        const [start,end]=e.window.map(value=>Date.parse(value));
+        const done=model.signals.find(d=>d.kind==="done" && (!d.plan || d.plan===e.plan) &&
+          (d.time ?? d.reported)>=start && (d.time ?? d.reported)<end);
+        if (done) return "Обещанный сброс зафиксирован "+stamp(done.time ?? done.reported)+".";
+        note=` В вашем часовом поясе — с ${stamp(start)} до ${stamp(end)}.`;
+      }
+      if (e.kind==="done" && e.via && at) note=` Время замера — ${stamp(at)}.`;
       return esc(e.summary)+note;
     }).join(" ");
     return `<article>
@@ -380,7 +386,7 @@ function menu(show) {
 document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon));
 $("legend").innerHTML=[
   ["announced","Анонсирован","Автор объявил сброс. Таймер включается, если указан точный срок."],
-  ["done","Состоялся","О сбросе сообщил автор или его зафиксировал LunarWerx. Время обновления на вашем аккаунте может отличаться."],
+  ["done","Состоялся","О сбросе сообщил автор или его зафиксировали при проверке лимитов. Время обновления на вашем аккаунте может отличаться."],
   ["hint","Возможен","В посте есть намёк на сброс или продолжение серии. Точное время неизвестно."],
   ["quiet","Нет данных","Постов с указанием на этот день пока нет."]
 ].map(([kind,title,desc])=>`<div class="explain"><div>${pixel(kind)}</div><div><h3>${title}</h3><p>${desc}</p></div></div>`).join("");

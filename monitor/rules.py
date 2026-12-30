@@ -18,6 +18,10 @@ AUTHORS = {"thsottiaux": "Тибо", "openaidevs": "OpenAI Developers", "openai"
 # not a confirmation. In particular, a single post may refer to two resets.
 # (kind, UTC deadline or reset time if known, plan, summary)
 REVIEWED = {
+    "2138086935554113935": [
+        ("announced", "2026-12-30T02:00:00Z", "",
+         "Тибо сообщил о запуске сброса. После него ожидается пауза."),
+    ],
     "2137685978311720999": [
         ("announced", "2026-12-29T00:00:00Z", "",
          "Тибо объявил о предстоящем сбросе лимитов. Тарифы не указаны."),
@@ -55,7 +59,7 @@ REVIEWED = {
 # Some replies are missing from the public RSS feed. Only explicitly reviewed
 # omissions are added to the rolling archive without a matching RSS entry.
 _TOMORROW_REPLY = "2137714741552595054"
-BACKFILL_IDS = ("2137338978378641753", "2137685978311720999", _TOMORROW_REPLY)
+BACKFILL_IDS = ("2137338978378641753", "2137685978311720999", _TOMORROW_REPLY, "2138086935554113935")
 
 _CLOCK = re.compile(
     r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(pst|pdt|pt|utc)\b"
@@ -195,6 +199,32 @@ def _deadline(text, published):
     if when.utcoffset() != when.replace(fold=1).utcoffset():
         return None  # ambiguous or nonexistent time at a DST transition
     return _iso(when) if when.astimezone(UTC) > published else None
+
+
+def rollout_deadline(post, history):
+    """Only attach a terse rollout update to an open promise from the same author."""
+    if post["author"] != "thsottiaux":
+        return []
+    text = " ".join(post["text"].lower().replace("’", "'").split())
+    if not re.match(r"^(?:ok[.!] )?we(?:'re| are) going[,!.] (?:it )?will be propagated by \d", text):
+        return []
+    published = datetime.fromisoformat(post["published"])
+    deadline = _deadline(text, published)
+    if (not deadline or _NEGATIVE.search(text) or _TENTATIVE.search(text) or _plan(text)
+            or _UNRELATED.search(text) or "?" in text):
+        return []
+    for previous in sorted(history, key=lambda p: p["published"], reverse=True):
+        if previous["author"] != post["author"] or previous["published"] >= post["published"]:
+            continue
+        for event in previous["events"]:
+            if event["kind"] in ("done", "cancelled", "announced"):
+                window = event.get("window")
+                if (event["kind"] == "announced" and not event.get("plan") and window
+                        and window[0] <= post["published"] < deadline <= window[1]):
+                    return [dict(kind="announced", at=deadline, plan="",
+                                 summary="Тибо уточнил, к какому времени ожидает завершения сброса.")]
+                return []
+    return []
 
 
 def analyze(post: dict) -> list[dict]:
