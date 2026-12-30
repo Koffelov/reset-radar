@@ -9,6 +9,9 @@ const limited = /\b(?:banked|saved|credits?|refunds?|manual(?:ly)?|pro|plus|free
 const resetMessage = /\breset(?:s|ting)?\b|^it(?: is|['’]s) time[!. ]*$/i;
 // A measured refill can link to Tibo's rollout update rather than the promise.
 const rollout = /^(?:ok[.!] )?we(?:['’]re| are) going[,!.] (?:it )?will be propagated by \d{1,2}(?::\d{2})?\s*(?:am|pm)?\s*(?:pst|pdt|pt|utc)\b/i;
+// This fallback only sees posts linked to a confirmed refill. Keep the pause
+// flag with the public measurement, without storing the original tweet.
+const pauseStatement = /(?:^|[.!;,]\s+)(?:(?:this|that|it)(?:['’]s| is| was) )?(?:(?:the |our )?(?:last|final) (?:one|(?:codex )?reset)|no more (?:codex )?resets) for (?:a (?:little )?(?:bit|while)|now|the time being)(?=$|[.!;,])/i;
 const iso = time => new Date(time).toISOString().replace(".000Z","Z");
 
 // Keep only the public status link and the observed refill time. The timestamp
@@ -20,7 +23,8 @@ function validate(record, now) {
   const [,author,id] = match;
   const published = Math.floor((Number(BigInt(id) >> 22n)+1288834974657)/1000)*1000;
   if (published > now || published < time-3*DAY || published > time+6*HOUR) return null;
-  return {id,author,published:iso(published),at:iso(time),url:match[0]};
+  const pause = author==="thsottiaux" && record.pause===true;
+  return {id,author,published:iso(published),at:iso(time),url:match[0], ...(pause ? {pause} : {})};
 }
 
 export function readObservation(data, now) {
@@ -34,7 +38,8 @@ export function readObservation(data, now) {
     const text = announcement?.text;
     if (typeof text !== "string" || limited.test(text) ||
         Date.parse(at) > checked) continue;
-    const record = validate({at,url:announcement.url},now);
+    const pause = pauseStatement.test(text) && !/\?|\b(?:not|if|might|maybe|perhaps|could|probably|unless)\b/i.test(text);
+    const record = validate({at,url:announcement.url,pause},now);
     if (!record) continue;
     const tibo = record.author==="thsottiaux";
     if ((resetMessage.test(text) && (tibo || /\bcodex\b/i.test(text))) ||
@@ -57,6 +62,11 @@ export function mergeObservation(report, record, now) {
   const time = Date.parse(at);
   const post = report.posts.find(p=>p.id===id);
   if (post && (post.author!==author || post.events.some(e=>e.plan || e.kind==="cancelled"))) return report;
+  const pause = author==="thsottiaux" && (entry.pause || post?.events.some(e=>e.pause===true));
+  if (pause && post?.events.some(e=>e.kind==="done" && !e.pause && Math.abs(Date.parse(e.at || published)-time)<3*HOUR)) {
+    const events=post.events.map(e=>e.kind==="done" ? {...e,pause:true} : e);
+    return {...report,posts:report.posts.map(p=>p===post ? {...p,events} : p)};
+  }
   // Prefer an existing public confirmation, including a separate follow-up.
   if (report.posts.some(p=>p.events.some(e=>e.kind==="done" && !e.plan &&
     Date.parse(e.at || p.published) >= time-3*HOUR && Date.parse(e.at || p.published) <= now))) return report;
@@ -65,8 +75,9 @@ export function mergeObservation(report, record, now) {
     if (e.window) return time < Date.parse(e.window[0]) || time >= Date.parse(e.window[1]);
     return e.at && Math.abs(Date.parse(e.at)-time)>12*HOUR;
   });
-  events.unshift({kind:"done",at,plan:"",via:"LunarWerx",
-    summary:"LunarWerx зафиксировал внеплановый сброс лимитов Codex."});
+  events.unshift({kind:"done",at,plan:"",via:"LunarWerx", ...(pause ? {pause:true} : {}),
+    summary:"LunarWerx зафиксировал внеплановый сброс лимитов Codex."+
+      (pause ? " Тибо упомянул паузу после этого сброса." : "")});
   const posts = [{id,author,published,events}, ...report.posts.filter(p=>p.id!==id)];
   posts.sort((a,b)=>Date.parse(b.published)-Date.parse(a.published));
   return {...report,posts:posts.slice(0,120)};

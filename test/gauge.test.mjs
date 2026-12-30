@@ -60,6 +60,52 @@ test("the history estimate groups duplicate reports and stays stable on refresh"
   assert.equal(result([post(now-90*DAY,"done"),post(now-29*DAY,"done")]).percent,5);
 });
 
+const history=[post(now-18*DAY,"quota"),...[1,2,3,4,5].map(d=>post(now-d*DAY,"done"))];
+const tibo=(published,kind="done",extra={})=>({
+  ...post(published,kind,{pause:true,...extra}),author:"thsottiaux"
+});
+
+test("the last reset remains a real refill while a pause softens only the 24h reading",()=>{
+  const posts=[...history,tibo(now-5*60000,"done",{at:iso(now)})];
+  const original=[...history,post(now-5*60000,"done",{at:iso(now)})];
+  const estimate=result(posts);
+  assert.equal(estimate.baseline,result(original).percent);
+  assert.equal(estimate.baseline,35);
+  assert.equal(estimate.percent,25);
+  assert.equal(estimate.range,undefined);
+  assert.match(estimate.reason,/Тибо.*паузу.*35%/);
+  assert.equal(forecast(posts,now,"UTC").reset.time,now);
+  assert.deepEqual(result([...posts].reverse(),{zone:"Asia/Vladivostok",ok:false}),estimate);
+  assert.equal(result(posts,{t:now+DAY}).percent,25);
+  const halfway=result(posts,{t:now+2*DAY});
+  assert.equal(halfway.percent,Math.round(halfway.baseline*0.85));
+  assert.deepEqual(result(posts,{t:now+3*DAY}),result(original,{t:now+3*DAY}));
+});
+
+test("a later reset or announcement supersedes the pause without restarting any timer",()=>{
+  const pause=tibo(now-HOUR,"pause");
+  assert.equal(result([...history,pause]).baseline,30);
+  assert.equal(forecast([pause],now,"UTC").reset,undefined);
+  assert.equal(forecast([pause],now,"UTC").days.size,0);
+  assert.equal(result([pause]).percent,null);
+  assert.equal(result([...history,pause,post(now,"announced",{at:iso(now+HOUR)})]).percent,90);
+  for (const newer of [post(now,"announced",{at:iso(now+2*DAY)}),post(now,"done"),
+    post(now-HOUR*2,"done",{at:iso(now)})]) {
+    assert.deepEqual(result([...history,pause,newer]),result([...history,newer]));
+  }
+  const low=result([post(now-28*DAY,"quota"),pause]);
+  assert.ok(low.percent>0 && low.percent<low.baseline);
+});
+
+test("future, plan-specific and unrelated pause claims never suppress the baseline",()=>{
+  for (const other of [tibo(now+HOUR,"pause"),tibo(now,"pause",{plan:"Plus"}),
+    post(now,"pause",{pause:true}),tibo(now,"quota")]) {
+    assert.deepEqual(result([...history,other]),result(history));
+  }
+  const upcoming=tibo(now,"announced",{at:iso(now+HOUR)});
+  assert.equal(result([...history,upcoming]).percent,70);
+});
+
 test("the dial shows a model range only for estimates from recorded intervals",()=>{
   assert.equal(result([]).range,undefined);
   assert.equal(result([announcement(now+HOUR)]).range,undefined);

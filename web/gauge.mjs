@@ -2,6 +2,23 @@
 import {DAY, HOUR} from "./forecast.mjs?v=4";
 import {icon} from "./art.mjs";
 
+// "For a bit" contains no duration. This is a soft adjustment to the
+// historical baseline, strongest for one day, fading over the next two.
+function pauseWeight(signals, now) {
+  const pause=signals.find(e=>e.pause===true && e.post.author==="thsottiaux" &&
+    !e.plan && ["done","announced","pause"].includes(e.kind));
+  if (!pause) return 0;
+  const start=Math.max(pause.reported,pause.time ?? pause.reported);
+  const age=now-start;
+  if (age<0 || age>=3*DAY) return 0;
+  // A new announcement or an actual refill ends the pause immediately.
+  // The refill described in the pause post itself must not cancel it.
+  if (signals.some(e=>e.post!==pause.post && (
+    (e.kind==="announced" && e.reported>pause.reported) ||
+    (e.kind==="done" && (e.time ?? e.reported)>start)))) return 0;
+  return Math.min(1,(3*DAY-age)/(2*DAY));
+}
+
 // Heuristic for public resets across plans. A personal timer is never evidence.
 export function estimate24({signals,next}, sources, now) {
   const end=now+DAY;
@@ -24,18 +41,19 @@ export function estimate24({signals,next}, sources, now) {
   }
   // Only an explicit time or window contributes. Ignore undated speculation,
   // calendar extrapolations and leads resolved by a subsequent post.
+  const weight=pauseWeight(signals,now);
   const hint=signals.find(e=>{
     if (e.kind!=="hint") return false;
     const overlaps=e.window ? Date.parse(e.window[1])>now && Date.parse(e.window[0])<end :
       e.time>now && e.time<=end;
     return overlaps && !signals.some(later=>later.reported>e.reported &&
-      ["cancelled","done","announced"].includes(later.kind) &&
+      (["cancelled","done","announced"].includes(later.kind) || (weight && later.pause)) &&
       (!e.plan || !later.plan || later.plan===e.plan));
   });
   if (hint) return {percent:fresh(hint) ? 50 : 35,reason:"Есть намёк на сброс в ближайшие 24 часа"};
 
   // Compare equal 24-hour intervals, even when local days change length.
-  const first=signals.at(-1)?.reported ?? now;
+  const first=signals.findLast(e=>e.kind!=="pause")?.reported ?? now;
   const span=Math.min(28,Math.floor((now-first)/DAY));
   if (span<7) return {percent:null,reason:"Пока мало данных для оценки"};
   const hits=new Set();
@@ -46,6 +64,13 @@ export function estimate24({signals,next}, sources, now) {
   // Laplace smoothing avoids certainty from a short run of days. Round to 5 pp.
   const mean=(hits.size+1)/(span+2);
   const percent=5*Math.round(20*mean);
+  if (weight) {
+    const adjusted=Math.max(1,Math.round(percent-0.30*percent*weight));
+    if (adjusted<percent) {
+      return {percent:adjusted,baseline:percent,
+        reason:`Тибо упомянул паузу. Оценка по истории — ${percent}%`};
+    }
+  }
   // One standard deviation of the same Beta(k+1, n-k+1) model. This
   // illustrates sampling uncertainty, not the accuracy of the public feed.
   const sd=Math.sqrt(mean*(1-mean)/(span+3));
@@ -109,6 +134,7 @@ function scale() {
     <g fill="none">
       <path d="${arc(0,100)}" stroke="var(--track)" stroke-width="15"/>
       <path class="signal" stroke="var(--stripe)" stroke-width="15"/>
+      <circle class="baseline" r="8" fill="var(--face)" stroke="var(--bounds)" stroke-width="5" visibility="hidden"/>
       <g class="band">
         <path stroke="var(--stripe)" stroke-width="17"/>
         <path stroke="url(#bands)" stroke-width="14"/>
@@ -140,7 +166,8 @@ export function mountGauge(button) {
   const value=button.querySelector(".dial-value");
   const strokes=button.querySelectorAll(".band path");
   const signal=button.querySelector(".signal");
-  return ({percent,range,reason},stale)=>{
+  const marker=button.querySelector(".baseline");
+  return ({percent,range,reason,baseline},stale)=>{
     const empty=percent===null;
     const label=empty ? "—" : percent+"%";
     const interval=range ? ` Разброс по истории — ${range[0]}–${range[1]}%.` : "";
@@ -152,6 +179,12 @@ export function mountGauge(button) {
     button.classList.toggle("stale",stale);
     button.style.setProperty("--angle",angle(percent ?? 0)+"deg");
     value.textContent=label;
+    marker.setAttribute("visibility",baseline ? "visible" : "hidden");
+    if (baseline) {
+      const [x,y]=point(baseline,110);
+      marker.setAttribute("cx",x);
+      marker.setAttribute("cy",y);
+    }
     button.querySelector(".half").style.visibility=
       Math.abs(percent-50)<10 ? "hidden" : "visible";
     signal.setAttribute("d",empty || range ? "" : arc(0,percent));

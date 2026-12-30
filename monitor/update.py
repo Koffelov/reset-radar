@@ -32,6 +32,14 @@ def iso(date):
     return date.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def _with_pause(measurements, claims):
+    """Keep the original refill time and carry the author's separate pause signal."""
+    if not any(event.get("pause") for event in claims):
+        return measurements
+    return [{**e, "pause": True} if e.get("kind") == "done" and not e.get("plan") else e
+            for e in measurements]
+
+
 def reviewed_posts(now):
     """Rebuild reviewed omissions from this revision, even on --resume."""
     for post_id in BACKFILL_IDS:
@@ -42,12 +50,11 @@ def reviewed_posts(now):
         published = datetime.fromtimestamp(seconds, UTC)
         if now - timedelta(days=ROLLING_DAYS) <= published <= now:
             post = {"id": post_id, "author": "thsottiaux", "published": iso(published)}
+            events = analyze(post)
             observed = OBSERVED_RESETS.get(post_id)
             if observed and datetime.fromisoformat(observed[0]) <= now:
                 at, via, summary = observed
-                events = [dict(kind="done", at=at, plan="", via=via, summary=summary)]
-            else:
-                events = analyze(post)
+                events = _with_pause([dict(kind="done", at=at, plan="", via=via, summary=summary)], events)
             yield {**post, "events": events}
 
 
@@ -77,6 +84,12 @@ def _observed(post, now):
             except (TypeError, ValueError):
                 continue
     return False
+
+
+def _merge_post(old, new, now):
+    if _observed(old, now):
+        return {**old, "events": _with_pause(old["events"], new["events"])}
+    return new
 
 
 def refresh(before, now, fetcher=fetch):
@@ -109,17 +122,15 @@ def refresh(before, now, fetcher=fetch):
             # Earlier promises in this very feed can give a terse follow-up context.
             for post in sorted(posts, key=lambda p: p["published"]):
                 if (not cutoff <= post["published"] <= stamp or post["author"] != handle
-                        or post["id"] in EXCLUDED_IDS or _observed(records.get(post["id"], {}), now)):
+                        or post["id"] in EXCLUDED_IDS):
                     continue
                 events = analyze(post) or rollout_deadline(post, records.values())
                 if events:
-                    records[post["id"]] = {
-                        field: post[field] for field in ("id", "author", "published")
-                    } | {"events": events}
+                    new = {field: post[field] for field in ("id", "author", "published")} | {"events": events}
+                    records[post["id"]] = _merge_post(records.get(post["id"], {}), new, now)
     # This is an archive correction, not evidence that the RSS fetch succeeded.
     for post in reviewed_posts(now):
-        if not _observed(records.get(post["id"], {}), now):
-            records[post["id"]] = post
+        records[post["id"]] = _merge_post(records.get(post["id"], {}), post, now)
     return {
         "schema": 1, "attempted": stamp, "sources": sources,
         **({"excludedIds": sorted(EXCLUDED_IDS)} if EXCLUDED_IDS else {}),
@@ -135,7 +146,7 @@ def refresh_due(report, now):
     existing = {p.get("id"): p for p in posts}
     for post in reviewed_posts(now):
         old = existing.get(post["id"], {})
-        if (old != post and not _observed(old, now)
+        if (old != _merge_post(old, post, now)
                 and (len(posts) < 120 or post["published"] >= posts[-1]["published"])):
             return True
     for handle in HANDLES:

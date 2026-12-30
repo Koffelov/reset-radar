@@ -13,12 +13,13 @@ ZONES = {
     "utc": UTC,
 }
 AUTHORS = {"thsottiaux": "Тибо", "openaidevs": "OpenAI Developers", "openai": "OpenAI"}
+_HOLIDAY_FINALE = "2138086935554113935"
 
 # Reviewed in context at https://x.com/thsottiaux/status/<id>. A deadline is
 # not a confirmation. In particular, a single post may refer to two resets.
 # (kind, UTC deadline or reset time if known, plan, summary)
 REVIEWED = {
-    "2138086935554113935": [
+    _HOLIDAY_FINALE: [
         ("announced", "2026-12-30T02:00:00Z", "",
          "Тибо сообщил о запуске сброса. После него ожидается пауза."),
     ],
@@ -59,7 +60,7 @@ REVIEWED = {
 # Some replies are missing from the public RSS feed. Only explicitly reviewed
 # omissions are added to the rolling archive without a matching RSS entry.
 _TOMORROW_REPLY = "2137714741552595054"
-BACKFILL_IDS = ("2137338978378641753", "2137685978311720999", _TOMORROW_REPLY, "2138086935554113935")
+BACKFILL_IDS = ("2137338978378641753", "2137685978311720999", _TOMORROW_REPLY, _HOLIDAY_FINALE)
 
 _CLOCK = re.compile(
     r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(pst|pdt|pt|utc)\b"
@@ -81,6 +82,15 @@ _CANCELLED = re.compile(
 _TENTATIVE = re.compile(
     r"\b(?:if|might|may|maybe|could|should|would|perhaps|hope(?! you)|considering|"
     r"possibly|potentially|hoping|hopefully|thinking|probably|trying|aiming|unless|assuming)\b"
+)
+# A pause describes future extra resets and can coexist with a current refill.
+# "Last one" needs a separately recognized reset in this same post.
+_PUBLIC_RESET = r"(?:(?:codex|global|holiday|extra|usage|limit|rate) )*reset"
+_PAUSE = re.compile(
+    r"(?:^|[.!;,] )(?:(?:(?:this|that|it)(?:'s| is| was| will be) )?"
+    rf"(?:(?:the|our) )?(?:last|final) (?:{_PUBLIC_RESET}|(?P<one>one))"
+    rf"|(?:there will be )?no more {_PUBLIC_RESET}s|(?:we're |we are )?pausing {_PUBLIC_RESET}s)"
+    r" for (?:a (?:little )?(?:bit|while)|awhile|now|some time|the time being)(?=$|[.!;,])"
 )
 _DONE = re.compile(
     r"\breset (?:has |is |was |just |already |now )*(?:landed|done|complete[d]?|finished|live|"
@@ -221,8 +231,11 @@ def rollout_deadline(post, history):
                 window = event.get("window")
                 if (event["kind"] == "announced" and not event.get("plan") and window
                         and window[0] <= post["published"] < deadline <= window[1]):
-                    return [dict(kind="announced", at=deadline, plan="",
-                                 summary="Тибо уточнил, к какому времени ожидает завершения сброса.")]
+                    event = dict(kind="announced", at=deadline, plan="",
+                                 summary="Тибо уточнил, к какому времени ожидает завершения сброса.")
+                    if _PAUSE.search(text):
+                        event.update(pause=True, summary=event["summary"] + " После него ожидается пауза.")
+                    return [event]
                 return []
     return []
 
@@ -241,7 +254,7 @@ def analyze(post: dict) -> list[dict]:
     if author == "thsottiaux" and post["id"] in REVIEWED:
         return [
             dict(kind=kind, at=_iso(published) if kind == "done" and at is None else at,
-                 plan=plan, summary=summary)
+                 plan=plan, summary=summary, **({"pause": True} if post["id"] == _HOLIDAY_FINALE else {}))
             for kind, at, plan, summary in REVIEWED[post["id"]]
         ]
 
@@ -263,14 +276,34 @@ def analyze(post: dict) -> list[dict]:
         return []
     if "chatgpt" in text and "codex" not in text:
         return []
-    if _NEGATIVE.search(text):
-        return []
     if "?" in text or re.search(r"\b(?:can|will|could|would) (?:you|we|i)\b", text):
         return []
     plan = _plan(text)
     if re.search(r"\b(?:except|excluding|subset|select(?:ed)? users|some users|test group|"
                  r"saved|credits?|refunds?|manual(?:ly)?|team plan)\b", text):
         return []
+    pause = None
+    if (author == "thsottiaux" and not plan and not _TENTATIVE.search(text)
+            and not _CANCELLED.search(text)
+            and not re.search(r"\b(?:claude|anthropic|gemini|copilot|cursor|grok)\b", text)):
+        pause = _PAUSE.search(text)
+    if pause:
+        # "No more resets for a while" must not negate a separate "Reset landed".
+        text = text[:pause.start()] + text[pause.end():]
+    if _NEGATIVE.search(text):
+        return []
+    events = _reset_events(text, author, plan, published)
+    if pause:
+        if events and events[0]["kind"] in ("done", "announced"):
+            events[0]["pause"] = True
+            events[0]["summary"] += " После этого сброса Тибо ожидает паузу."
+        elif not pause["one"] or re.fullmatch(_PUBLIC_RESET + r"[.!]*", text.strip()):
+            return [dict(kind="pause", pause=True, at=None, plan="",
+                         summary="Тибо сообщил о паузе во внеплановых сбросах лимитов Codex.")]
+    return events
+
+
+def _reset_events(text, author, plan, published):
     subject = AUTHORS[author]
     scope = f" ({plan})" if plan else ""
     at = None

@@ -9,6 +9,47 @@ def parse(text, published="2026-12-27T01:21:52Z", author="thsottiaux", id="1"):
 
 
 class TestRules(unittest.TestCase):
+    def test_explicit_pause_signal_is_independent_of_a_reset(self):
+        for text in ("No more Codex resets for now.", "This was the last reset for a while!",
+                     "There will be no more resets for some time.", "Codex reset. Last one for a bit.",
+                     "We’re pausing global resets for a bit.", "Final holiday reset for a little while."):
+            with self.subTest(text=text):
+                event, = parse(text)
+                self.assertEqual((event["kind"], event["at"], event["plan"]), ("pause", None, ""))
+                self.assertIs(event["pause"], True)
+        for text, kind in [
+            ("Reset landed. Last one for a bit, enjoy!", "done"),
+            ("We just reset Codex limits. No more resets for a while.", "done"),
+            ("Reset by 4pm PST tomorrow. This is the last one for a while.", "announced"),
+            ("We will reset again tomorrow. Last one for now.", "announced"),
+        ]:
+            with self.subTest(text=text):
+                event, = parse(text)
+                self.assertEqual(event["kind"], kind)
+                self.assertIs(event["pause"], True)
+        message = {"author": "thsottiaux", "id": "test", "published": "2026-12-30T01:37:03Z",
+                   "text": "OK. We’re going, will be propagated by 6pm PST. Last one for a bit."}
+        self.assertEqual(analyze(message), [])
+        promise = {"author": "thsottiaux", "published": "2026-12-29T00:58:05Z",
+                   "events": parse("We will reset again tomorrow", "2026-12-29T00:58:05Z")}
+        event, = rollout_deadline(message, [promise])
+        self.assertIs(event["pause"], True)
+
+    def test_ambiguous_or_limited_statements_do_not_lower_the_gauge(self):
+        for text in (
+            "Last one for a bit.", "My password reset landed. Last one for a bit.",
+            "It's not the last reset for a while.", "Last reset for a bit?",
+            "Maybe the last Codex reset for now.", "RT @x: No more Codex resets for now.",
+            "API reset landed. Last one for a bit.", "Codex reset landed for Plus. Last one for now.",
+            "Reset landed. Last one for a bit, for Pro.", "I saw a Claude reset. Last one for now.",
+            "No more banked resets for now.", "This was not a reset. Last one for now.",
+            "We won't pause resets for a while.", "No reset tomorrow.",
+            "We might reset. Last one for a while.", "I will post a video. Last one for now.",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(any(e.get("pause") for e in parse(text)))
+        self.assertEqual(parse("No more Codex resets for now.", author="OpenAI"), [])
+
     def test_rollout_without_reset_needs_an_open_promise_and_only_supplies_a_deadline(self):
         message = {"author": "thsottiaux", "id": "test", "published": "2026-12-30T01:37:03Z",
                    "text": "OK. We’re going, will be propagated by 6pm PST."}

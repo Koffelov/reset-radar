@@ -135,14 +135,43 @@ class RefreshTests(unittest.TestCase):
             entry, = [p for p in report["posts"] if p["id"] == post_id]
             self.assertEqual(entry["published"], update.iso(published))
             event, = entry["events"]
+            self.assertIs(event["pause"], True)
             self.assertEqual((event["kind"], event["at"]), ("announced", "2026-12-30T02:00:00Z"))
         reset, = [p for p in completed["posts"] if p["id"] == post_id]
         event, = reset["events"]
+        self.assertIs(event["pause"], True)
         self.assertEqual((event["kind"], event["at"], event["plan"], event["via"]),
                          ("done", update.iso(observed), "", "Reset Alerts"))
         self.assertEqual([p for p in repeated["posts"] if p["id"] == post_id], [reset])
         for report in (before, announced, pending, completed, repeated):
             self.assertEqual(report["sources"][TIBO], {**BASE["sources"][TIBO], "ok": False})
+
+    def test_migrate_a_pre_pause_snapshot_even_if_rss_is_down(self):
+        now = datetime.fromisoformat("2026-12-30T02:05:00Z")
+        for via in ("Reset Alerts", "LunarWerx"):
+            with self.subTest(via=via), redirect_stdout(io.StringIO()):
+                archive = update.refresh(BASE, now, outage)
+                archive["sources"] = {h: {"ok": True, "checked": update.iso(now)} for h in update.HANDLES}
+                measured = archive["posts"][0]["events"][0]
+                measured.pop("pause")
+                measured["via"] = via
+                self.assertTrue(update.refresh_due(archive, now))
+                migrated = update.refresh(archive, now, outage)
+                self.assertEqual(migrated["posts"][0]["events"], [{**measured, "pause": True}])
+                self.assertNotIn("pause", measured)
+                self.assertEqual(update.refresh(migrated, now, outage), migrated)
+                migrated["sources"] = archive["sources"]
+                self.assertFalse(update.refresh_due(migrated, now))
+
+    def test_rss_can_add_a_pause_to_a_measurement_without_replacing_its_time(self):
+        def replay(handle):
+            return [post(handle, "1", "Reset landed. Last one for a bit.")], "feed", None
+
+        measured = {"kind": "done", "at": "2026-12-27T01:30:00Z", "plan": "", "via": "LunarWerx"}
+        old = {**BASE, "posts": [{**BASE["posts"][0], "events": [measured]}]}
+        new = refresh(replay, old)
+        self.assertEqual(new["posts"][0]["events"], [{**measured, "pause": True}])
+        self.assertNotIn("pause", measured)
 
     def test_schedule_skips_only_recent_successful_checks(self):
         sources = {h: {"ok": True, "checked": update.iso(NOW)} for h in update.HANDLES}

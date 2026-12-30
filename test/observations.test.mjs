@@ -75,6 +75,24 @@ test("a measured rollout without the word reset closes the promise before 6pm PS
   assert.equal(mergeObservation(updated,record,now),updated);
 });
 
+test("a pause survives merging the post, a cached measurement and an existing report",()=>{
+  const text="Reset landed. Last one for a bit, enjoy!";
+  const get=message=>readObservation({...data,resets:[{at,announcement:{...announcement,text:message}}]},now).record;
+  const fromFeed=get(text);
+  assert.equal(fromFeed.pause,true);
+  const fromCache=JSON.parse(JSON.stringify(fromFeed));
+  for (const report of [empty,observed]) {
+    const updated=mergeObservation(report,fromCache,now);
+    assert.equal(updated.posts[0].events[0].pause,true);
+    assert.equal(updated.posts[0].events.length,1);
+    assert.equal(mergeObservation(updated,fromFeed,now),updated);
+  }
+  const pending={...empty,posts:[{...completed,events:[{kind:"announced",at:iso(time+HOUR),pause:true}]}]};
+  assert.equal(mergeObservation(pending,record,now).posts[0].events[0].pause,true);
+  for (const message of ["Reset landed. Last one for a bit?", "Reset landed. Not the last one for a bit.",
+    "Reset landed. Last one for a bit, maybe."]) assert.ok(!get(message).pause);
+});
+
 test("a measured early refill replaces its deadline once and preserves a later announcement",()=>{
   const early={kind:"announced",at:iso(time+HOUR)};
   const future={kind:"announced",at:iso(time+DAY)};

@@ -1,24 +1,24 @@
 {
   "schema": 1,
-  "attempted": "2026-12-30T04:22:37Z",
+  "attempted": "2026-12-30T09:34:42Z",
   "sources": {
     "thsottiaux": {
       "ok": true,
-      "checked": "2026-12-30T04:22:37Z",
-      "latest": "2026-12-30T01:40:43Z",
+      "checked": "2026-12-30T09:34:42Z",
+      "latest": "2026-12-30T08:16:18Z",
       "via": "ruf.st",
       "avatar": "https://pbs.twimg.com/profile_images/2093807917833281537/2yBgpwVV_normal.jpg"
     },
     "OpenAIDevs": {
       "ok": true,
-      "checked": "2026-12-30T04:22:37Z",
+      "checked": "2026-12-30T09:34:42Z",
       "latest": "2026-12-29T19:08:21Z",
       "via": "ruf.st",
       "avatar": "https://pbs.twimg.com/profile_images/2022002720971096064/l3Kyt4qt_normal.jpg"
     },
     "OpenAI": {
       "ok": true,
-      "checked": "2026-12-30T04:22:37Z",
+      "checked": "2026-12-30T09:34:42Z",
       "latest": "2026-12-23T17:42:46Z",
       "via": "ruf.st",
       "avatar": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_normal.jpg"
@@ -35,7 +35,8 @@
           "at": "2026-12-30T01:42:00Z",
           "plan": "",
           "via": "Reset Alerts",
-          "summary": "Reset Alerts зафиксировал сброс лимитов Codex. По словам Тибо, дальше будет пауза."
+          "summary": "Reset Alerts зафиксировал сброс лимитов Codex. По словам Тибо, дальше будет пауза.",
+          "pause": true
         }
       ]
     },

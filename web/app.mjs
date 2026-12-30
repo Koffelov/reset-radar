@@ -1,12 +1,12 @@
 // © 2026 Koffelov · Reset Radar · See LICENSE.md for terms.
 import {icon, pixel} from "./art.mjs";
 import {forecast, parts, plus, day, HOUR, DAY, personal, mainTimer} from "./forecast.mjs?v=4";
-import {cachedObservation, checkObservation, mergeObservation} from "./observations.mjs?v=2";
+import {cachedObservation, checkObservation, mergeObservation} from "./observations.mjs?v=3";
 import {timerMarkup, weekMarkup, drawTime} from "./timer.mjs?v=2";
 import {animateDigits} from "./transitions.mjs";
 import {mountFinale, timeLeft} from "./countdown.mjs?v=2";
 import {renderHistory} from "./insights.mjs?v=5";
-import {estimate24, mountGauge} from "./gauge.mjs?v=4";
+import {estimate24, mountGauge} from "./gauge.mjs?v=5";
 import {watchPresence} from "./presence.mjs?v=2";
 import {createRecap} from "./recap.mjs?v=2";
 import {renderRecap} from "./recap-view.mjs?v=2";
@@ -58,11 +58,11 @@ function timerStamp(timer) {
 const offset = (z, ms=Date.now()) => new Intl.DateTimeFormat("en",{timeZone:z,timeZoneName:"shortOffset"})
   .formatToParts(ms).find(x=>x.type==="timeZoneName").value.replace("GMT","UTC");
 const link = (post, text="Пост в X") => `<a class="source" href="https://x.com/${esc(post.author)}/status/${esc(post.id)}" target="_blank" rel="noopener">${text} ${icon("arrow",15)}</a>`;
-function toast(text) {
+function toast(text,duration=3200) {
   $("toast").textContent=text;
   $("toast").hidden=false;
   clearTimeout(toastId);
-  toastId=setTimeout(()=>$("toast").hidden=true,3200);
+  toastId=setTimeout(()=>$("toast").hidden=true,duration);
 }
 function setDates(week, short, origin="manual") {
   settings = {week, short, weekSynced:week && origin==="codex" ? Date.now() : 0};
@@ -301,8 +301,20 @@ function render() {
   sources(now);
   route();
 }
+function explainGauge(offline=false) {
+  if (!reading) return;
+  const range=reading.range ? ` (${reading.range[0]}–${reading.range[1]}%)` : "";
+  const prefix=reading.percent===null ? "" : "Оценка "+reading.percent+"%"+range+". ";
+  const checked=Date.parse(report.attempted);
+  const when=checked && (day(checked,zone)===day(Date.now(),zone) ? clock(checked) : stamp(checked));
+  const status=offline ? " Не удалось обновить сводку." : when ? " Сводка за "+when+"." : "";
+  toast(prefix+reading.reason+"."+status,reading.baseline ? 5500 : 4000);
+}
 async function refresh(trigger="auto") {
-  if(loading) return;
+  if (loading) {
+    if (trigger==="gauge") explainGauge();
+    return;
+  }
   const manual=trigger!=="auto";
   loading=true;
   $("reload").classList.add("spin");
@@ -319,8 +331,9 @@ async function refresh(trigger="auto") {
   const before=observation.record?.at;
   const measurement=checkObservation().then(value=>{
     const newCheck=value.checked!==observation.checked;
+    const pauseChanged=value.record?.pause!==observation.record?.pause;
     observation=value;
-    if (observation.record?.at!==before) render();
+    if (observation.record?.at!==before || pauseChanged) render();
     else if (newCheck && baseReport.attempted) sources(Date.now());
   });
   try {
@@ -334,18 +347,14 @@ async function refresh(trigger="auto") {
     feedOffline=false;
     render();
     await measurement;
-    if(trigger==="gauge") {
-      const range=reading.range ? ` (${reading.range[0]}–${reading.range[1]}%)` : "";
-      const prefix=reading.percent===null ? "" : "Оценка "+reading.percent+"%"+range+" · ";
-      const checked=Date.parse(report.attempted);
-      const when=day(checked,zone)===day(Date.now(),zone) ? clock(checked) : stamp(checked);
-      toast(prefix+reading.reason+". Сводка за "+when+".");
-    } else if(manual) toast(changed || observation.record?.at!==before ? "Сводка обновлена":"Новых данных пока нет");
+    if (trigger==="gauge") explainGauge();
+    else if(manual) toast(changed || observation.record?.at!==before ? "Сводка обновлена":"Новых данных пока нет");
   } catch {
     feedOffline=true;
     await measurement;
     render();
-    if (manual) toast("Не удалось обновить сводку. Проверьте подключение.");
+    if (trigger==="gauge") explainGauge(true);
+    else if (manual) toast("Не удалось обновить сводку. Проверьте подключение.");
     $("warning").textContent=report.attempted || observation.record ? "Сводка из X недоступна. Показываем последние данные." : "Не удалось загрузить прогноз. Проверьте подключение и нажмите «Обновить».";
     $("warning").hidden=false;
   } finally {
