@@ -1,24 +1,24 @@
 {
   "schema": 1,
-  "attempted": "2026-12-31T11:03:30Z",
+  "attempted": "2027-01-01T06:59:55Z",
   "sources": {
     "thsottiaux": {
       "ok": true,
-      "checked": "2026-12-31T11:03:30Z",
-      "latest": "2026-12-31T07:49:30Z",
+      "checked": "2027-01-01T06:59:55Z",
+      "latest": "2027-01-01T06:13:21Z",
       "via": "ruf.st",
       "avatar": "https://pbs.twimg.com/profile_images/2093807917833281537/2yBgpwVV_normal.jpg"
     },
     "OpenAIDevs": {
       "ok": true,
-      "checked": "2026-12-31T11:03:30Z",
+      "checked": "2027-01-01T06:59:55Z",
       "latest": "2026-12-29T19:08:21Z",
       "via": "ruf.st",
       "avatar": "https://pbs.twimg.com/profile_images/2022002720971096064/l3Kyt4qt_normal.jpg"
     },
     "OpenAI": {
       "ok": true,
-      "checked": "2026-12-31T11:03:30Z",
+      "checked": "2027-01-01T06:59:55Z",
       "latest": "2026-12-23T17:42:46Z",
       "via": "ruf.st",
       "avatar": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_normal.jpg"
@@ -26,19 +26,29 @@
   },
   "posts": [
     {
-      "id": "2138509638547222619",
+      "id": "2138805081932001443",
       "author": "thsottiaux",
-      "published": "2026-12-31T05:36:44Z",
+      "published": "2027-01-01T01:10:43Z",
       "events": [
         {
           "kind": "hint",
           "at": null,
           "plan": "",
-          "summary": "Тибо упоминает возможный сброс. Точный срок не подтверждён.",
-          "window": [
-            "2026-12-31T08:00:00Z",
-            "2027-01-01T08:00:00Z"
-          ]
+          "summary": "Тибо упоминает возможный сброс. Точный срок не подтверждён."
+        }
+      ]
+    },
+    {
+      "id": "2138509638547222619",
+      "author": "thsottiaux",
+      "published": "2026-12-31T05:36:44Z",
+      "events": [
+        {
+          "kind": "done",
+          "at": "2027-01-01T01:09:27Z",
+          "plan": "",
+          "via": "LunarWerx",
+          "summary": "LunarWerx зафиксировал внеплановый сброс лимитов Codex."
         }
       ]
     },
